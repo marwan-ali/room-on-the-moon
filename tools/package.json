@@ -1,0 +1,14 @@
+{
+  "name": "room-on-the-moon-tools",
+  "private": true,
+  "description": "أدوات توليد القمر والغرفة والاختبار. اللعبة نفسها ما تحتاجها حتى تشتغل.",
+  "dependencies": {
+    "d3-array": "3.2.5",
+    "d3-geo": "3.1.2",
+    "three": "0.170.0",
+    "three-globe": "2.45.7",
+    "topojson-client": "3.1.0",
+    "us-atlas": "3.0.1",
+    "world-atlas": "2.0.2"
+  }
+}

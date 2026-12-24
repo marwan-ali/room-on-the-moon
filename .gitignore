@@ -1,0 +1,9 @@
+node_modules/
+tools/moon/moon
+tools/moon/*.h
+tools/moon/*.o
+tools/room/bake
+tools/room/*.bin
+tools/test/out/
+__pycache__/
+.DS_Store
