@@ -1,6 +1,6 @@
 """جولة المصعد: يدخل الغرفة، يفتح الخزانة، يركب، ينزل، يصعد، يطلع. الصور داخل out/lift.png
 الرقم = كم طابق ينزل (الأصل ١ حتى يخلص بسرعة)."""
-import os,sys,math
+import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -15,8 +15,9 @@ with sync_playwright() as p:
     def lib(r): r.fulfill(path='../node_modules/three/'+r.request.url.split('three@0.170.0/')[1],content_type='text/javascript',headers={'access-control-allow-origin':'*'})
     g.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',lib)
     g.route('http://x.test/**',lambda r:r.fulfill(path='../../'+(r.request.url.split('test/')[1] or 'index.html')))
+    # عدد الطوابق يتغير بالملف نفسه: أول تحميل لازم يشتغل وحده، بلا إطفاء وتشغيل
+    g.route('http://x.test/js/config.js',lambda r:r.fulfill(content_type='text/javascript',body=re.sub(r'floors: \d+',f'floors: {FLOORS}',open('../../js/config.js').read())))
     g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready||/ما اشتغل/.test(msg.textContent)',timeout=60000)
-    g.evaluate("n=>import('/js/config.js').then(m=>{m.CONFIG.elevator.floors=n;world.toggle('elevator');world.toggle('elevator')})",FLOORS)
     d=c.new_cdp_session(g); st=lambda:g.evaluate('world.shared.elevator.state')
     def S(n): g.screenshot(path=f'out/lift-{n}.png'); shots.append(n)
     def until(cond,t=60000):
