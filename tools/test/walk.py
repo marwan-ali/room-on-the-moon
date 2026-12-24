@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.environ.get('CHROME') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    c=b.new_context(viewport={'width':390,'height':760},device_scale_factor=1.5,has_touch=True,is_mobile=True); g=c.new_page()
+    c=b.new_context(viewport={'width':390,'height':760},device_scale_factor=1,has_touch=True,is_mobile=True); g=c.new_page()
     g.on('console',lambda m:'Driver' in m.text or print(m.text)); g.on('pageerror',lambda e:print('ERR',e))
     def lib(r): r.fulfill(path='../node_modules/three/'+r.request.url.split('three@0.170.0/')[1],content_type='text/javascript',headers={'access-control-allow-origin':'*'})
     g.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',lib)
@@ -27,10 +27,10 @@ with sync_playwright() as p:
         try: g.wait_for_function(cond,timeout=60000)
         except Exception as e: print('timeout',cond)
         g.keyboard.up(key); g.wait_for_timeout(600)
-    S('s1'); g.keyboard.down('KeyW'); g.wait_for_timeout(1500); S('s2'); g.keyboard.up('KeyW')
+    S('s1'); walk('world.camera.position.z<1.4'); S('s2')
     R=g.evaluate("""async()=>{const o=[];for(let i=0;i<40;i++){const c=world.camera;o.push([c.position.y.toFixed(4),c.rotation.z.toFixed(4)]);await new Promise(r=>setTimeout(r,60))}return o}"""); print('idle',R[0],R[20],R[39],g.evaluate("[document.querySelector('canvas').className,world.renderer.getPixelRatio()]"))
     x,z=g.evaluate("[world.camera.position.x,world.camera.position.z]"); face(math.atan2(x-.0,z-.75))
-    walk("world.camera.position.z<.72"); P('front'); face(0); x=g.evaluate("world.camera.position.x"); walk("Math.abs(world.camera.position.x)<.09",'KeyA' if x>0 else 'KeyD'); P('centred')
+    walk("world.camera.position.z<.72"); P('front'); face(0); x=g.evaluate("world.camera.position.x"); abs(x)<.09 or walk("Math.abs(world.camera.position.x)<.09",'KeyA' if x>0 else 'KeyD'); P('centred')
     print(g.evaluate("[act.hidden,act.textContent]")); g.tap('#act'); g.wait_for_timeout(700); S('s3'); g.wait_for_timeout(5000); S('s4')
     walk("world.camera.position.z<.02"); S('s5'); walk("world.camera.position.z<-.12"); P('in'); S('s6'); print('ratio still',g.evaluate('world.renderer.getPixelRatio()'))
     face(-.75); S('s7'); face(-1.5); S('s8'); face(-2.4);S('s9'); face(-3.14); S('s10'); face(1.2); S('s11')

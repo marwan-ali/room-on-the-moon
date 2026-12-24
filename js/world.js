@@ -104,6 +104,7 @@ export function createWorld(THREE, OrbitControls) {
     gravity: 0,
     era: 0,                                    // يزيد كلما تبدل العالم
     onChange: () => {},
+    shared: {},                                // لوحة مشتركة تحچي بيها الطبقات ويا بعضها
     setEnvironment(env) {
       world.era++;
       world.gravity = env.gravity;

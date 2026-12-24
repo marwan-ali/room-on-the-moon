@@ -7,6 +7,7 @@
 | خريطة العالم | Natural Earth عن طريق `world-atlas` | ملك عام |
 | خريطة الولايات | US Census Bureau عن طريق `us-atlas` | بيانات حكومية |
 | عناوين كتيبات `Helping Your Child` | سلسلة وزارة التعليم الأمريكية. العناوين حقيقية والأغلفة مرسومة هنا | |
+| موسيقى المصعد `assets/elevator-music.mp3` | لحن أصلي مولّد بالكود داخل `tools/elevator/music.py` | |
 | المحرك | [three.js](https://threejs.org) 0.170.0 | MIT |
 
 تضاريس القمر والغرفة وأثاثها وباقي الصور مولّدة بالكود داخل `tools/`.

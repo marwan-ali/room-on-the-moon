@@ -133,13 +133,16 @@ export function buildHandcam({ THREE, CONFIG, world }) {
       jolt *= Math.exp(-9 * dt);
       const steady = Math.pow(world.camera.zoom, -0.55); // مثبّت الصورة: الزوم يكبّر الهزة، بس مو بالكامل
       const a = amount * walk, hit = amount * jolt, bounce = Math.abs(Math.sin(phase));
+      const { tremor = 0, heave = 0 } = world.shared; // اهتزاز مكان متحرك مثل المصعد
+      const shiver = amount * tremor;
       const lean = THREE.MathUtils.clamp(yawSpeed * 0.018, -0.06, 0.06) * amount;
       return {
         side: a * 0.028 * Math.sin(phase) + amount * 0.004 * wave(time, 0.9, 1.7, 2.9),
-        up: a * 0.042 / float * (bounce - 0.6) + dip * amount + amount * 0.005 * Math.sin(time * 1.5),
+        up: a * 0.042 / float * (bounce - 0.6) + dip * amount + amount * 0.005 * Math.sin(time * 1.5)
+          + amount * heave + shiver * 0.0022 * wave(time, 31, 43, 57),
         yaw: yaw + steady * (amount * 0.0055 * wave(time, 0.7, 1.9, 3.3) + a * 0.011 * wave(time, 5.1, 7.7, 12.3) + a * 0.008 * Math.sin(phase)),
         pitch: pitch + steady * (amount * 0.0045 * wave(time + 9, 0.8, 2.1, 3.7) + a * 0.010 * wave(time + 3, 4.7, 8.9, 13.1) - hit * 0.013 + dip * 0.5 * amount),
-        roll: amount * 0.006 * wave(time + 5, 0.5, 1.3, 2.3) + a * 0.017 * Math.sin(phase + 0.5) - lean,
+        roll: shiver * 0.0016 * wave(time + 2, 23, 37, 51) + amount * 0.006 * wave(time + 5, 0.5, 1.3, 2.3) + a * 0.017 * Math.sin(phase + 0.5) - lean,
         busy: walk > 0.05 || Math.abs(yawSpeed) + Math.abs(pitchSpeed) > 0.08 / world.camera.zoom || Math.abs(dipSpeed) > 0.03,
       };
     },

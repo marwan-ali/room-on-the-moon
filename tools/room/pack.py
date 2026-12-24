@@ -16,7 +16,7 @@ t=1.25*(1-np.exp(-k*1.0/1.0*2.0))
 e=V[:,12:13]; c=V[:,8:11]*np.where(e>0,1.15,t); c=np.clip(c/2,0,1)**.5
 pos=np.rint(V[:,:3]*8000).astype('<i2'); mat=V[:,11].astype(int)
 # ترتيب المثلثات حسب المادة
-tm=mat[I[:,0]];o=np.argsort(tm,kind='stable');I=I[o];n=[int((tm==m).sum()*3) for m in range(3)]
+tm=mat[I[:,0]];o=np.argsort(tm,kind='stable');I=I[o];n=[int((tm==m).sum()*3) for m in range(7)] # ٣ مواد، وبعدها ٤ ألواح الخزانة
 uv=V[:,6:8].astype('<f4');col=np.concatenate([np.rint(c*255),np.full((len(c),1),255)],1).astype('u1')
 raw=pos.tobytes()+(b'' if len(pos)*6%4==0 else b'\0\0')+uv.tobytes()+col.tobytes()+I.astype('<u4').tobytes()
 json.dump({'vertices':len(V),'groups':n,'base64':base64.b64encode(raw).decode()},open(W+'room.json','w'))

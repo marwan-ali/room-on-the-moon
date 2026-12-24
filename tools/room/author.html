@@ -86,7 +86,7 @@ const lin=c=>{const k=new THREE.Color(c);return[k.r,k.g,k.b]};const WH=[2024,202
 // o: c لون، r مستطيل بالأطلس، m مادة 0 أطلس 1 سجاد 2 خشب، e مضيء، al متوسط لون النسيج
 function vert(p,n,u,v,o){const P=p.clone().applyMatrix4(M),N=n.clone().applyMatrix3(n3).normalize();let U,W;const c=lin(o.c||'#fff');
  if(o.m){U=u;W=v}else{const r=o.r||WH;U=(r[0]+u*r[2])/2048;W=(r[1]+(1-v)*r[3])/2048}
- V.push(P.x,P.y,P.z,N.x,N.y,N.z,U,W,c[0],c[1],c[2],o.m||0,o.e||0);return V.length/13-1}
+ V.push(P.x,P.y,P.z,N.x,N.y,N.z,U,W,c[0],c[1],c[2],o.part||o.m||0,o.e||0);return V.length/13-1}
 const TA={1:[.42,.35,.26],2:[.30,.17,.08]};
 function tri(a,b,c,o){I.push(a,b,c);const k=lin(o.c||'#fff'),t=o.m?TA[o.m]:o.r?(o.al||[.4,.4,.4]):[1,1,1];A.push(k[0]*t[0],k[1]*t[1],k[2]*t[2],o.e?1:0)}
 function quad(c,u,v,o={}){n3.getNormalMatrix(M);const lu=u.length(),lv=v.length(),res=o.res||.06,nu=Math.max(1,Math.min(90,Math.ceil(lu/res))),nv=Math.max(1,Math.min(90,Math.ceil(lv/res))),n=u.clone().cross(v).normalize(),id=[];
@@ -108,9 +108,10 @@ quad(v3((X0+X1)/2,H,Z/2),v3(X1-X0,0,0),v3(0,0,-Z),{c:'#e9e6de',res:.08});
 quad(v3(X0,H/2,Z/2),v3(0,0,Z),v3(0,H,0),{c:wall});quad(v3(X1,H/2,Z/2),v3(0,0,-Z),v3(0,H,0),{c:wall});
 const wx0=1.36,wx1=2.16,wy0=.98,wy1=2.08;
 wq(X0,wx0,0,H,Z,{c:wall});wq(wx1,X1,0,H,Z,{c:wall});wq(wx0,wx1,0,wy0,Z,{c:wall});wq(wx0,wx1,wy1,H,Z,{c:wall});
-const nw=(a,b,c,d)=>quad(v3((a+b)/2,(c+d)/2,0),v3(a-b,0,0),v3(0,d-c,0),{c:wall});nw(X0,-DW,0,H);nw(DW,X1,0,H);nw(-DW,DW,DH,H);
+const CX0=1.05,CX1=2.25,CH=2.05; // فتحة الخزانة: وراها المصعد، ونفس الأرقام داخل js/layers/door.js و elevator.js
+const nw=(a,b,c,d)=>quad(v3((a+b)/2,(c+d)/2,0),v3(a-b,0,0),v3(0,d-c,0),{c:wall});nw(X0,-DW,0,H);nw(DW,CX0,0,H);nw(CX1,X1,0,H);nw(CX0,CX1,CH,H);nw(-DW,DW,DH,H);
 // وزرة
-for(const[a,b,z]of[[X0,X1,Z+.007],[X0,-DW-.06,-.007],[DW+.06,X1,-.007]])box((a+b)/2,.045,z,b-a,.09,.014,{c:wh});box(X0+.007,.045,Z/2,.014,.09,-Z,{c:wh});box(X1-.007,.045,Z/2,.014,.09,-Z,{c:wh});
+for(const[a,b,z]of[[X0,X1,Z+.007],[X0,-DW-.06,-.007],[DW+.06,CX0-.06,-.007],[CX1+.06,X1,-.007]])box((a+b)/2,.045,z,b-a,.09,.014,{c:wh});box(X0+.007,.045,Z/2,.014,.09,-Z,{c:wh});box(X1-.007,.045,Z/2,.014,.09,-Z,{c:wh});
 // إطار الباب من الداخل، ومفتاح الضوء
 for(const s of[-1,1])box(s*(DW+.0285),DH/2,-.009,.057,DH,.018,{c:wh});box(0,DH+.0285,-.009,2*DW+.114,.057,.018,{c:wh});
 box(.62,1.22,-.004,.07,.115,.008,{c:'#f3efe4'});box(.62,1.225,-.014,.01,.022,.02,{c:'#fff'});
@@ -158,8 +159,9 @@ sph(-.6,.12,-1.3,.12,{c:'#c2622a'},26);
  // حوض ١٠ غالون: 20×10×12 إنش
  const tx=2.64,tz=-.52;box(tx,.795,tz,.26,.015,.51,{c:'#17181a'});box(tx,1.09,tz,.26,.012,.51,{c:'#17181a',skip:'TB'});box(tx,1.12,tz,.2,.05,.46,{c:'#1c1d20'});quad(v3(tx,1.093,tz),v3(.12,0,0),v3(0,0,.4),{c:'#fff',e:1,res:9});
  push(()=>geo(new THREE.BoxGeometry(.24,.04,.49,16,3,30),{c:'#b98d5c'},p=>{p.x+=.0;if(p.y>0)p.y+=.006*Math.sin(p.x*90)*Math.sin(p.z*70)}),tx,.823,tz);for(let i=0;i<14;i++)push(()=>geo(new THREE.PlaneGeometry(.014,.17,1,8),{c:i%3?'#3d8a45':'#6fae4a'},p=>{p.x+=.012*Math.sin(p.y*26+i)}),tx+(rnd()-.5)*.14,.92,tz-.17+(rnd()-.5)*.09,rnd()*3);sph(tx-.02,.85,tz+.15,.045,{c:'#7a7d80'},16,.8);sph(tx+.03,.845,tz+.09,.03,{c:'#8c8478'},14,.8)}
-// دولاب الملابس
-{for(let i=0;i<4;i++){const x=1.05+.15+i*.3;box(x,1.01,-.012,.292,2.0,.024,{c:wh});for(const[y,h]of[[1.5,.8],[.55,.8]]){box(x,y,-.028,.2,h,.01,{c:'#e4dfd4'})}}for(const s of[1.02,2.28])box(s,1.03,-.012,.06,2.06,.03,{c:wh});box(1.65,2.08,-.012,1.32,.06,.03,{c:wh});for(const x of[1.6,1.7])sph(x,1,-.045,.016,{c:'#b89a5a'},10)}
+// دولاب الملابس: كل لوح قطعة وحدها (part من ٣ إلى ٦) حتى ينطوي داخل اللعبة
+{for(let i=0;i<4;i++){const x=CX0+.15+i*.3,part=3+i;box(x,1.01,-.012,.292,2.0,.024,{c:wh,part});for(const[y,h]of[[1.5,.8],[.55,.8]])box(x,y,-.028,.2,h,.01,{c:'#e4dfd4',part});if(i===1||i===2)sph(i===1?1.6:1.7,1,-.045,.016,{c:'#b89a5a',part},10)}
+ for(const s of[1.02,2.28])box(s,1.03,-.012,.06,2.06,.03,{c:wh});box(1.65,2.08,-.012,1.32,.06,.03,{c:wh});box(1.65,2.032,-.012,1.2,.036,.022,{c:wh})}
 // الجدران: خرائط وصور
 const fr=(w,h,r,o,c='#2b2119',t=.02)=>{quad(v3(0,0,.012),v3(w,0,0),v3(0,h,0),{r,res:.08,...o});for(const s of[-1,1]){box(s*(w/2+t/2),0,.01,t,h+2*t,.02,{c});box(0,s*(h/2+t/2),.01,w,t,.02,{c})}};
 push(()=>quad(v3(0,0,.004),v3(1.26,0,0),v3(0,.7875,0),{r:[0,0,1024,640],al:[.5,.55,.5],res:.06}),-.03,1.78,Z);

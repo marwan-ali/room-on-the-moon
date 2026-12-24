@@ -75,7 +75,12 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
   room.add(lamp, lamp.target);
   const swing = makeSlab();
   swing.position.set(-half, 0, 0);
-  room.add(swing);
+  const contents = new THREE.Group();           // كل محتوى الغرفة، حتى ينخفي دفعة وحدة والمصعد نازل
+  room.add(contents);
+  contents.add(swing);
+  // ملحقات الغرفة: طبقات ثانية تركّب مكاناً وراء الخزانة (مثل المصعد). الشرح داخل js/layers.js
+  const annexes = new Set(), panels = [];
+  const holder = (x, z) => { for (const a of annexes) if (a.holds(x, z)) return a; return null; };
   const textures = [wood];
   const fishes = [];
 
@@ -90,9 +95,9 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     geometry.setAttribute('position', new THREE.BufferAttribute(take(Int16Array, n * 3), 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(take(Float32Array, n * 2), 2));
     geometry.setAttribute('color', new THREE.BufferAttribute(take(Uint8Array, n * 4), 4, true));
-    geometry.setIndex(new THREE.BufferAttribute(take(Uint32Array, groups[0] + groups[1] + groups[2]), 1));
+    geometry.setIndex(new THREE.BufferAttribute(take(Uint32Array, groups.reduce((a, b) => a + b)), 1));
     let start = 0;
-    groups.forEach((count, i) => { geometry.addGroup(start, count, i); start += count; });
+    groups.slice(0, 3).forEach((count, i) => { geometry.addGroup(start, count, i); start += count; });
     const materials = [atlas, carpet, planks].map((image, i) => {
       const map = new THREE.Texture(image);
       Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 2, needsUpdate: true });
@@ -107,7 +112,18 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     });
     const mesh = new THREE.Mesh(geometry, materials);
     mesh.scale.setScalar(1 / 8000);            // المواضع أعداد صحيحة: ١/٨ ملم
-    room.add(mesh);
+    contents.add(mesh);
+    for (const count of groups.slice(3)) {     // ألواح الخزانة: نفس الرؤوس المخبوزة، بس كل لوح يتحرك وحده
+      const part = new THREE.BufferGeometry();
+      for (const name of ['position', 'uv', 'color']) part.setAttribute(name, geometry.attributes[name]);
+      part.setIndex(new THREE.BufferAttribute(geometry.index.array.slice(start, start + count), 1));
+      start += count;
+      const panel = new THREE.Mesh(part, materials[0]);
+      panel.scale.copy(mesh.scale);
+      panel.frustumCulled = false;             // الحدود المحسوبة للغرفة كلها، مو للوح
+      panels.push(panel);
+      contents.add(panel);
+    }
 
     // منظر الشباك: صورة حقيقية وراء الزجاج بستين سنتيمتر، فيتغير المنظر إذا تحركت
     const photo = new THREE.Texture(street);
@@ -117,7 +133,7 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     textures.push(photo);
     const view = new THREE.Mesh(new THREE.PlaneGeometry(4.33, 3), new THREE.MeshBasicMaterial({ map: photo, color: 0xc4c4d0 }));
     view.position.set(1.07, 1.6, -4.02);
-    room.add(view);
+    contents.add(view);
 
     // حوض السمك: سمكتين ذهبيتين تسبحان، وماء وزجاج
     for (let i = 0; i < 2; i++) {
@@ -142,12 +158,12 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       }
       fish.add(body);
       fishes.push({ fish, tail, phase: i * 2.6, speed: 0.55 + i * 0.13 });
-      room.add(fish);
+      contents.add(fish);
     }
     const water = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.5),
       new THREE.MeshBasicMaterial({ color: 0x9fdbe6, transparent: true, opacity: 0.17, depthWrite: false }));
     water.position.set(2.64, 0.945, -0.52);
-    room.add(water);
+    contents.add(water);
   }
   function swim(time) {
     for (const { fish, tail, phase, speed } of fishes) {
@@ -208,16 +224,18 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
   ];
   const furniture = [                          // جدران وأثاث: x0 x1 y0 y1 z0 z1
     [-1.8, -0.8, -1, 4, -5, 1], [2.86, 3.8, -1, 4, -5, 1], [-1.8, 3.8, -1, 4, -4.4, -3.35], [-1.8, 3.8, 2.44, 4, -5, 1],
-    [-1.8, -half, -1, 4, -0.02, jamb], [half, 3.8, -1, 4, -0.02, jamb],
+    [-1.8, -half, -1, 4, -0.02, jamb], [half, 1.05, -1, 4, -0.02, jamb], [2.25, 3.8, -1, 4, -0.02, jamb], [1.05, 2.25, 2.05, 4, -0.02, jamb],
     [1.855, 2.86, -1, 0.64, -3.35, -1.36], [1.29, 1.75, -1, 0.61, -3.35, -2.88], [-0.75, 0.68, -1, 0.76, -3.35, -2.73],
     [-0.12, 0.36, -1, 0.5, -2.57, -2.09], [-0.8, -0.53, -1, 1.07, -2.51, -1.59], [2.37, 2.86, -1, 0.79, -1.26, -0.22],
   ];
+
+  const closet = [1.05, 2.25, -1, 2.05, -0.03, jamb]; // مسدودة إذا ما اكو شي مركّب وراها
 
   function track() {                           // هل عبرت الكاميرا عتبة الباب؟
     const p = camera.position;
     if (inside) {
       const x = p.x * side / s, z = p.z * side / s;
-      if (z > 0 || z < -3.6 || x < -1 || x > 3) { inside = false; side = p.z >= 0 ? 1 : -1; }
+      if (!holder(x, z) && (z > 0 || z < -3.6 || x < -1 || x > 3)) { inside = false; side = p.z >= 0 ? 1 : -1; }
     } else {
       const now = p.z >= 0 ? 1 : -1;
       if (now === side) return;
@@ -247,8 +265,12 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
   function render(renderer) {
     track();
     room.rotation.y = side > 0 ? 0 : Math.PI;
+    room.updateMatrixWorld();
     const near = inside ? roomScene : world.scene, far = inside ? world.scene : roomScene;
-    const rect = open > 0 ? portalRect() : null;
+    const local = room.worldToLocal(corner.copy(camera.position));
+    const away = inside && holder(local.x, local.z); // داخل الملحق ما ينشاف باب القمر
+    for (const annex of annexes) annex.prepare(inside, local.clone());
+    const rect = open > 0 && !away ? portalRect() : null;
     renderer.autoClear = false;
     renderer.clear();
     if (rect) {
@@ -274,6 +296,13 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
   }
   shape();
 
+  world.shared.room = {
+    scene: roomScene, group: room, contents, panels, annexes, scale: s,
+    get ready() { return ready; },
+    get inside() { return inside; },
+    local: (x, z) => [x * side / s, z * side / s], // من العالم إلى مقياس الغرفة
+  };
+
   return {
     solids, render,
     update(dt, time) {
@@ -285,7 +314,9 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       open += THREE.MathUtils.clamp(target - open, -dt / D.swing, dt / D.swing);
       const changing = before !== open;
 
-      button.hidden = !(walking && (inside || distance < 0.8));
+      const at = world.shared.room.local(camera.position.x, camera.position.z);
+      const claimed = inside && [...annexes].some(a => a.claims(...at)); // زر واحد بكل مرة
+      button.hidden = !(walking && (inside || distance < 0.8)) || claimed;
       const label = failed ? 'الغرفة ما تحملت' : !ready ? 'الغرفة تتحمل…' : wantOpen ? 'سد الباب' : 'افتح الباب';
       if (button.textContent !== label) button.textContent = label;
 
@@ -301,11 +332,12 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       return {
         gravity: CONFIG.worlds.white.gravity,  // جوّه الغرفة جاذبية الأرض
         floor: () => D.sill,
-        boxes: [...furniture.map(b => place(...b)), ...frameBoxes()],
+        boxes: [...furniture, ...(annexes.size ? [...annexes].flatMap(a => a.boxes()) : [closet])].map(b => place(...b)).concat(frameBoxes()),
       };
     },
     dispose() {
       disposed = true;
+      world.shared.room = null;
       button.remove();
       removeEventListener('keydown', onKey);
       textures.forEach(t => t.dispose());
