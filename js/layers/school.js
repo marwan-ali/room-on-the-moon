@@ -131,7 +131,10 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
   const local = () => here.copy(camera.position).applyMatrix4(shared.stage.value);
   const boxed = ([x0, x1, y0, y1, z0, z1]) => { const box = new THREE.Box3(); for (const p of [[x0, y0 <= 0 ? -3 : y0, z0], [x1, y1, z1]]) box.expandByPoint(corner.set(...p).applyMatrix4(root.matrixWorld)); return box; };
   const place = () => {
-    const list = data.solids.map(boxed);
+    const [dx, , dz] = data.door, w = data.wide / 2;
+    // الغرف المقفولة كتلة وحدة، والي يعبر الباب يمر من داخلها: نفتح بيها مكان الباب، وإلا ينذب برّه الحيطان
+    const list = data.solids.flatMap(([x0, x1, y0, y1, z0, z1]) => (x1 === dx && z0 < dz && z1 > dz
+      ? [[x0, x1, y0, y1, z0, dz - w], [x0, x1, y0, y1, dz + w, z1], [x0, dx - 1.2, y0, y1, dz - w, dz + w]] : [[x0, x1, y0, y1, z0, z1]])).map(boxed);
     if (bags.visible) { const [x0, x1, z0, z1] = data.rows, [lines, gap] = data.gap; for (let i = 0; i < lines; i++) { const x = (i - (lines >> 1)) * gap; list.push(boxed([Math.max(x0, x - 0.2), Math.min(x1, x + 0.2), -1, 0.25, z0, z1])); } }
     return list;
   };
@@ -175,7 +178,7 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
   }
   function behind(dt) {                         // تنسد وراه، وهنا تنحذف المحطة
     if (!swing) return false;
-    back = Math.max(back, Math.min(here.x - 0.2, data.door[0] + 0.4));
+    back = Math.max(back, Math.min(here.x - 0.4, data.door[0]));
     if (here.x < data.door[0] + 1.25 && Math.abs(here.z - data.door[2]) < 1.5) return false; // ينتظره يبتعد عن الدفة
     swing = Math.max(0, swing - dt / 1.2); hinge();
     if (!swing) { sound.shut(); world.retire(['station']); }
@@ -259,7 +262,7 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
       return {
         gravity: CONFIG.worlds.white.gravity,
         floor: (x, z) => { corner.set(x, 0, z).applyMatrix4(shared.stage.value); return root.position.y + ground(corner.x, corner.z) * s; },
-        get boxes() { const [x, , z] = data.door; return [...walls, boxed(swing ? [x - 2, Math.max(x - 0.35, back), -1, 9, z - 0.8, z + 0.8] : [x - 1, x - 0.02, -1, 9, z - 0.8, z + 0.8])]; },
+        get boxes() { const [x, , z] = data.door; return [...walls, boxed(swing ? [x - 2, Math.max(x - 0.8, back), -1, 9, z - 0.5, z + 0.5] : [x - 1, x - 0.02, -1, 9, z - 0.5, z + 0.5])]; },
       };
     },
     dispose() {

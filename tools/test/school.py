@@ -1,12 +1,12 @@
 """جولة المدرسة. الصور داخل out/school.png
 بلا كلمة: من نص الدرج، الباب، الممر، الصفين، الشبكة تنشال، غرفة الرياضة، الجنط، والرجوع المحفوظ.
-look = زوايا المدرسة بس. وأسماء زوايا بعدها = هي وحدها. up = الدرج كامل مشي (دقيقة)."""
+look = زوايا المدرسة بس. وأسماء زوايا بعدها = هي وحدها. up = الدرج كامل مشي (دقيقة). wall = يعبر الباب ويحك بالحيطان بكل اتجاه، وما لازم يطلع منها."""
 import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
 from touch import start
-MODE='look' if 'look' in sys.argv else 'up' if 'up' in sys.argv else 'full'; shots=[];bad=[]
+MODE='look' if 'look' in sys.argv else 'up' if 'up' in sys.argv else 'wall' if 'wall' in sys.argv else 'full'; shots=[];bad=[]
 def check(ok,what):
     print('ok ' if ok else 'BAD',what,flush=True); ok or bad.append(what)
 with sync_playwright() as p:
@@ -54,6 +54,14 @@ with sync_playwright() as p:
         if MODE=='up':
             import time
             jump(X,5,math.pi,.3,'station'); g.wait_for_timeout(500); S('up0'); t=time.time(); g.evaluate('window.t0=performance.now()'); walk([(X,Z0+12*L+.5)],'station'); S('up1'); g.keyboard.down('KeyW'); g.keyboard.up('KeyW'); walk([(X,top+.9)],'station'); print('الدرج مشي',round(time.time()-t),'ث (بهالجهاز البطيء)'); s=st('station'); check(abs(s['y']-1.63-s['top'])<.25,'وصل فوگ'); S('up2')
+        elif MODE=='wall':
+            jump(9.9,top+.5,math.pi,0,'station'); until("world.shared.school.state.state==='ready'"); g.wait_for_timeout(500); tap(9.9,st('station')['top']+1.1,top+1.95,'station'); until('world.shared.school.state.swing===1')
+            g.keyboard.down('KeyW'); until('world.shared.school.state.inside',20000); g.keyboard.up('KeyW'); trail=[]
+            for keys in ('D','A','A','D','WD','SA','SD','WA','S','SD','SA','WD','WA','D','A'):
+                for k in keys: g.keyboard.down('Key'+k)
+                for _ in range(7): g.wait_for_timeout(100); q=st(); trail.append((round(q['x'],2),round(q['z'],2)))
+                for k in keys: g.keyboard.up('Key'+k)
+            out=[t for t in trail if t[1]>7.6 or t[1]>0 and abs(t[0])>2.5]; print(trail[::5]); check(not out,f'ما يطلع من الحيطان {out[:3]}'); S('wall')
         else:
             jump(X,Z0+8*L+5.2,math.pi,.3,'station'); g.wait_for_timeout(900); S('01stairs'); jump(X,Z0+8*L+5.2,0,-.45,'station'); g.wait_for_timeout(500); S('02down')
             until("world.shared.school.state.state==='ready'"); check(True,'المدرسة تحملت وهو يصعد'); jump(X+.2,top-9,math.pi,.35,'station'); g.wait_for_timeout(800); S('03near')

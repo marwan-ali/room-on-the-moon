@@ -111,6 +111,12 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
         && pos.z + radius > b.min.z && pos.z - radius < b.max.z
         && pos.y + height > b.min.y && pos.y < b.max.y - (axis === 'y' ? 0 : skin);
       if (!hit) continue;
+      const deep = axis === 'y' ? (amount <= 0 ? b.max.y - pos.y : pos.y + height - b.min.y) : amount > 0 ? pos[axis] + radius - b.min[axis] : b.max[axis] - pos[axis] + radius;
+      if (deep > Math.abs(amount) + radius) {  // محشور من قبل الحركة: يطلع من أقرب جهة، مو من الجهة الثانية للحائط
+        const ways = [['x', b.min.x - radius - skin], ['x', b.max.x + radius + skin], ['z', b.min.z - radius - skin], ['z', b.max.z + radius + skin]];
+        const [way, to] = ways.reduce((a, c) => (Math.abs(c[1] - pos[c[0]]) < Math.abs(a[1] - pos[a[0]]) ? c : a));
+        if (Math.abs(to - pos[way]) < radius * 4) { pos[way] = to; vel[way] = 0; continue; }
+      }
       if (axis === 'y') {
         if (amount <= 0) { pos.y = b.max.y; grounded = true; } else pos.y = b.min.y - height;
         vel.y = 0;

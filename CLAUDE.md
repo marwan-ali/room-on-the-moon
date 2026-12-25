@@ -27,7 +27,7 @@ python3 tools/cinema/fetch.py                    # البوسترات الحرة
 tools/cinema/voyage.sh                           # يقص فيلم القاعة ويضغطه (يحتاج ffmpeg)
 python3 tools/test/station.py                    # جولة المحطة كاملة من القمر، الصور out/station.png. look = زوايا المحطة بس (أسرع)
 BLENDER_PY=/path/python tools/station/build.sh   # المحطة: يخبزها بلندر كمكتبة بايثون (bpy 5.3.1). رقم بعدها = عينات، ١٦ للتجربة
-python3 tools/test/school.py                     # جولة المدرسة من نص الدرج، الصور out/school.png. look = الزوايا بس، up = الدرج كامل مشي
+python3 tools/test/school.py                     # جولة المدرسة من نص الدرج، الصور out/school.png. look = الزوايا بس، up = الدرج كامل مشي، wall = يحك بالحيطان بعد الباب
 BLENDER_PY=/path/python tools/school/build.sh    # المدرسة. رقم بعدها = عينات، ١٢ تكفي للتجربة لأن OIDN ينظف (يحتاج libegl1)
 python3 tools/school/laughs.py                   # ضحكات البنات من فري‌ساوند (يحتاج ffmpeg، والموقع مسموح بالشبكة)
 tools/cinema/build.sh 16 3                       # السينما: ١٦ شعاع للتجربة، والرقم الثاني = العقد. بلا أرقام = كلها نهائي (حوالي دقيقتين)
