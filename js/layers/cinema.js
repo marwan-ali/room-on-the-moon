@@ -269,39 +269,48 @@ export function buildCinema({ THREE, CONFIG, world }) {
     }));
     hall.group.add(screen, beam);
     const lens = new THREE.PerspectiveCamera(26, w / h, 0.05, 300), pen = paper.getContext('2d');
-    let clock = 0, drawn = '', since = 1, reel = null, tape = null, gone = false;
-    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), LEAD = 5.4, LIVE = 58;
+    let clock = 0, drawn = '', since = 1, reel = null, tape = null, gone = false, lost = false, primed = false, priming = false;
+    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), LEAD = 5.4, LIVE = 58, WAIT = LEAD * 7;
     video.setAttribute('playsinline', '');      // بلاها سفاري يفتح الفيديو بشاشته هو
     fetchFilm('cinema/voyage.webm').then(blob => {
       if (gone) return;
       reel = video.src = URL.createObjectURL(blob);
       tape = new THREE.VideoTexture(video);
       tape.generateMipmaps = false;
-    }).catch(error => console.warn('فيلم ميلييس ما تحمل، يبقى القمر الحي', error));
-    const rolls = () => tape && !video.error && !video.ended && video.readyState > 1;
-    let stage = 'lead', from = 0;
+      prime();
+    }).catch(error => { lost = true; console.warn('فيلم ميلييس ما تحمل، يبقى القمر الحي', error); });
+    // الموبايل ما يفك أول صورة إلا إذا اشتغل الفيديو: نشغله لحظة ونوگفه، حتى يكون حاضراً قبل نهاية العد
+    function prime() {
+      if (!tape || primed || priming || gone) return;
+      priming = true;
+      video.play().then(() => { primed = true; if (stage !== 'film') { video.pause(); video.currentTime = 0; } }).catch(() => {}).finally(() => { priming = false; });
+    }
+    let stage = 'lead', from = 0, seen = false;
     const next = to => { stage = to; from = clock; };
     show = {
       swing: 0, clock: () => clock, screen,
-      get stage() { return stage; }, video,
-      begin() { clock = 0; next('lead'); video.pause(); if (tape) video.currentTime = 0; },
-      rest() { video.pause(); },
+      get stage() { return stage; }, video, prime,
+      begin() { clock = 0; next('lead'); if (primed) { video.pause(); video.currentTime = 0; } else prime(); },
+      rest() { if (primed) video.pause(); },
       play(dt, time, watching) {
         clock += dt;
         let t = clock - from;
         const U = screen.material.uniforms;
-        if (stage === 'lead' && t >= LEAD) { next(rolls() ? 'film' : 'live'); t = 0; if (stage === 'live') since = 1; }
+        if (video.error) lost = true;
+        // العد ينعاد لحد ما يوصل الفيلم. وإذا تأخر هواية يطلع القمر، ومن يجهز الفيلم نرجعله
+        if (stage === 'lead' && t >= LEAD && (primed || lost || t >= WAIT) && (t % LEAD < 0.2 || t < LEAD + 0.2)) { next(primed && !lost ? 'film' : 'live'); t = 0; if (stage === 'live') since = 1; else seen = true; }
+        if (stage === 'live' && primed && !seen && !lost) { next('film'); t = 0; seen = true; }
         if (stage === 'film' && (video.ended || video.error)) { next('live'); t = 0; }
-        if (stage === 'live' && t >= LIVE) { next('lead'); t = 0; if (tape) video.currentTime = 0; }
-        if (stage === 'film' && video.paused) video.play().catch(() => next('live')); // المتصفح يمنعه: القمر الحي بداله
+        if (stage === 'live' && t >= LIVE) { next('lead'); t = 0; if (primed) video.currentTime = 0; }
+        if (stage === 'film' && video.paused) video.play().catch(error => { if (error.name === 'NotAllowedError') { primed = seen = false; next('live'); } }); // المتصفح يمنعه: القمر لحد أول لمسة
         U.time.value = beam.material.uniforms.time.value = calm ? 0 : time;
         const left = stage === 'film' ? video.duration - video.currentTime : LIVE - t;
         U.flash.value = stage === 'lead' ? 1 : Math.min(1, t / 1.2) * THREE.MathUtils.clamp(left / 1.5, 0, 1);
         U.moon.value = stage === 'live' ? 1 : 0;
         U.shot.value = stage === 'lead' ? leader : stage === 'film' ? tape : picture.texture;
         if (stage === 'lead') {
-          const n = Math.max(1, 5 - Math.floor(t)), key = calm ? `${n}` : `${n}${Math.floor(t * 18)}`;
-          if (key !== drawn) { drawn = key; count(pen, n, calm ? 0.5 : t % 1); leader.needsUpdate = true; }
+          const n = Math.max(1, 5 - Math.floor(t % LEAD)), key = calm ? `${n}` : `${n}${Math.floor(t * 18)}`;
+          if (key !== drawn) { drawn = key; count(pen, n, calm ? 0.5 : t % LEAD % 1); leader.needsUpdate = true; }
           return;
         }
         if (stage === 'film') return;
@@ -405,7 +414,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
     sound.enter(at, sudden);
   }
 
-  const unlock = () => sound.unlock();
+  const unlock = () => { sound.unlock(); show?.prime(); };
   addEventListener('pointerdown', unlock);
   addEventListener('keydown', unlock);
 
