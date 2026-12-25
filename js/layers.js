@@ -4,6 +4,7 @@ import { buildDoor } from './layers/door.js';
 import { buildElevator } from './layers/elevator.js';
 import { buildCinema } from './layers/cinema.js';
 import { buildStation, loadStation } from './layers/station.js';
+import { buildSchool, loadSchool } from './layers/school.js';
 import { buildHandcam } from './layers/handcam.js';
 import { buildPlayer } from './layers/player.js';
 
@@ -30,7 +31,7 @@ import { buildPlayer } from './layers/player.js';
        },
        // slot: 'world'                // طبقات نفس الخانة: وحدة بس تشتغل بكل مرة
        // load: async () => ملفات      // تنتظر التحميل، وتوصل إلى build باسم assets
-       // chapter: 1                   // تشتغل بهالمرحلة بس. resume بدل load إذا اللعبة رجعت لمرحلة محفوظة
+       // chapter: 1                   // آخر مرحلة تشتغل بيها. resume بدل load إذا اللعبة رجعت لمرحلة محفوظة
      }
    الطبقات تتشارك عن طريق world.shared:
      room            // الغرفة. طبقة تضيف إلى room.annexes ملحقاً وراء الخزانة:
@@ -40,13 +41,19 @@ import { buildPlayer } from './layers/player.js';
      film            // مؤثر الصورة: { active, open(), close() }. طبقة الباب ترسم من خلاله
      gate            // باب بين مكانين: { paint() } ترسم المكان الثاني وقناعه. طبقة الباب تناديها قبل الغرفة
      spawn           // مكان بداية ثاني للاعب: { x, z, yaw }
-     station         // المحطة، للفحص
+     station         // المحطة، ومنها exit: باب آخر الدرج، تاخذه المدرسة
+     school          // المدرسة، للفحص
      age             // عقد المكان الحالي { index, year }، وحبيبات الصورة تتغير وياه. null = زمن القصة
    التشغيل والإطفاء وتنظيف الذاكرة تصير تلقائياً، وأزرار الطبقات تطلع إذا الرابط بآخره ?dev.
    ============================================================ */
-export const LAYERS = [
+export const LAYERS = [                       // الأماكن الجديدة أول: لما اللاعب بيها، هي الي ترسم وتحدد المكان
   {
-    id: 'station', label: 'المحطة',            // أول وحدة: لما اللاعب بيها، هي الي ترسم وتحدد المكان
+    id: 'school', label: 'المدرسة',            // إطفاؤها يخلي باب آخر الدرج مقفول
+    resume: loadSchool,
+    build: buildSchool,
+  },
+  {
+    id: 'station', chapter: 2, label: 'المحطة',
     resume: loadStation,
     build: buildStation,
   },

@@ -86,7 +86,18 @@
 
 ## المحطة
 
-`assets/station/`: الأشكال والخامات مبنية بالكود داخل `tools/station` ومخبوزة ببلندر. إعلاناتها من نفس البوسترات الحرة فوق (`wings`, `dracula`, `metropolis`, `sherlock`, `phantom`, `mummy`). شارع باب الخروج مقطع من نفس صورة منظر الشباك لـTony Webster (CC BY-SA 2.0)، وصورة الجريدة من صورة الأرض لـNASA. قياسات العربة والباب من مواصفات R62A المنشورة، وشكل البوابات عن صورة [86 Street turnstiles](https://commons.wikimedia.org/wiki/File:86_Street_turnstiles_vc.jpg) كمرجع بس، وما مستعملة باللعبة.
+`assets/station/`: الأشكال والخامات مبنية بالكود داخل `tools/station` ومخبوزة ببلندر. إعلاناتها من نفس البوسترات الحرة فوق (`wings`, `dracula`, `metropolis`, `sherlock`, `phantom`, `mummy`). صورة الجريدة من صورة الأرض لـNASA. قياسات العربة والباب من مواصفات R62A المنشورة، وشكل البوابات عن صورة [86 Street turnstiles](https://commons.wikimedia.org/wiki/File:86_Street_turnstiles_vc.jpg) كمرجع بس، وما مستعملة باللعبة.
+
+## المدرسة
+
+`assets/school/`: الأشكال والخامات والسبورات كلها مبنية بالكود داخل `tools/school` ومخبوزة ببلندر. صور المدارس العراقية الحقيقية (كشف البنك الدولي P171165) كانت مرجعاً للنظر بس، وولا وحدة منهن مستعملة باللعبة.
+
+| المقطع | المصدر | الرخصة |
+|---|---|---|
+| ضحكات ثلاث بنات | [young girls giggling and laughing.wav](https://freesound.org/people/tuhinpaul/sounds/342838/)، tuhinpaul | CC0 1.0 |
+| ضحكة بنت | [Young girl laughing uncontrollably.mp3](https://freesound.org/people/caculo/sounds/164243/)، caculo | CC0 1.0 |
+
+مقصوصات أربع مقاطع بملف واحد داخل `tools/school/laughs.py`. باقي أصوات المدرسة مولّدة بالمتصفح.
 
 خطوط اللافتات من [Fontsource](https://fontsource.org) برخصة OFL أو Apache، ومرسومة داخل الصور بس. أصوات السينما مولّدة بالمتصفح.
 

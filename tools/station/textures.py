@@ -139,12 +139,11 @@ def art():
     for i in range(12): x, y = 44 + i % 3 * 34, 90 + i // 3 * 34; d.rounded_rectangle((x, y, x + 27, y + 26), 4, fill='#c7cace'); text(d, (x + 13, y + 13), '123456789*0#'[i], F(17), '#111')
     d.rectangle((60, 238, 120, 246), fill='#0a0a0a'); put('phone', im)
     im = Image.new('RGB', (64, 64), '#fff'); put('white', im)
-    street = Image.open('../../assets/window-street.jpg').convert('RGB'); w, h = street.size; put('street', ImageOps.fit(street.crop((int(w * .2), int(h * .15), int(w * .8), int(h * .9))), (236, 126)).filter(ImageFilter.GaussianBlur(.8)))   # نفس شارع شباك الغرفة، من ورا زجاج مضبب
     # بوسترات أفلام حقيقية وحرة: نفس الي شفناهن بالممرات، صارن إعلانات بالرصيف
     for k in ('wings', 'dracula', 'metropolis', 'sherlock', 'phantom', 'mummy'): i = Image.open(f'../cinema/posters/{k}.img').convert('RGB'); put('ad_' + k, aged(ImageOps.fit(i, (300, 450), Image.LANCZOS), .06))
     for k in sorted(pending, key=lambda k: -pending[k].height): place(k, pending[k])   # الأطول أول، حتى يوسعهن
     def part(name, of, x, y, w, h, W, H): X, Y, a, b = rects[of]; rects[name] = [X + a * x / W, Y + b * y / H, a * w / W, b * h / H]
-    part('machine_screen', 'machine', 46, 138, 204, 156, 420, 760); part('street_a', 'street', 0, 0, 110, 126, 236, 126); part('street_b', 'street', 126, 0, 110, 126, 236, 126); part('exit_word', 'exit', 28, 42, 210, 90, 900, 150)
+    part('machine_screen', 'machine', 46, 138, 204, 156, 420, 760); part('exit_word', 'exit', 28, 42, 210, 90, 900, 150)
     atlas.save(OUT + 'art.jpg', quality=87, optimize=True); json.dump(rects, open('rects.json', 'w')); print('الأطلس', shelves, len(rects))
 EARTH = 'earth.jpg'
 if __name__ == '__main__':

@@ -1,19 +1,15 @@
 import { fetchAsset } from '../assets.js';
 import { createStationSound } from '../sound.js';
+import { createPortal, picture, progress, unpack as open } from '../baked.js';
 
 /* ---------- طبقة المحطة: المرحلة الثانية ----------
    باب القاعة الجانبي يطلّعك من قطار مترو. تستدير فيروح القطار، ووياه ينحذف كل العالم القديم من الذاكرة.
    المحاور بمتر بشري (tools/station): x=0 حافة الرصيف، z=0 باب القطار، والسكة بالسالب. */
-const FILES = ['station.json', 'train.json', 'light.jpg', 'art.jpg', 'tile.jpg', 'floor.jpg', 'rough.jpg', 'paint.jpg'];
+const FILES = ['station.json', 'train.json', 'light.jpg', 'art.jpg', 'tile.jpg', 'floor.jpg', 'rough.jpg', 'paint.jpg', 'steps.json', 'flight.jpg', 'top.jpg'];
 const OLD = ['cinema', 'elevator', 'door', 'moon', 'ground'];
 const CARS = [-1, 0, 1, 2, 3], CAR = 16.1, OPEN = 0.6;  // خمس عربات، الي نزلت منها رقم ٠
 const LANE = [6.15, 0.6];                       // وين تبدي ذراع البوابة تتحرك، وكم متر
-const SAVED = 'room-on-the-moon.stage';
 
-export const progress = {                       // المتصفح يگدر يمنع الحفظ، واللعبة تشتغل بدونه
-  get at() { try { return localStorage.getItem(SAVED); } catch { return null; } },
-  set at(stage) { try { stage ? localStorage.setItem(SAVED, stage) : localStorage.removeItem(SAVED); } catch { /* بلا حفظ */ } },
-};
 export async function loadStation(step = () => {}) {
   let done = 0;
   return Promise.all(FILES.map(name => fetchAsset(`station/${name}`).then(file => { step(++done, FILES.length); return file; })));
@@ -35,9 +31,9 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
     env: { value: null }, eye: { value: new THREE.Vector3() }, ready: { value: 0 }, raw: { value: 0 }, light: { value: null },
     stage: { value: new THREE.Matrix4() }, train: { value: new THREE.Vector2(0, 0) }, // مكان القطار، وقوة ضوا شبابيكه
   };
-  const skin = (map, baked) => keep(new THREE.ShaderMaterial({
+  const skin = (map, baked, light) => keep(new THREE.ShaderMaterial({
     defines: baked ? { BAKED: 1 } : {},
-    uniforms: { map: { value: map }, ...shared },
+    uniforms: { map: { value: map }, ...shared, ...light && { light: { value: light } } },
     vertexShader: `
       attribute vec4 paint; attribute vec4 facing; attribute vec2 spot; uniform mat4 stage;
       varying vec2 vUv, vS; varying vec4 vC; varying vec3 vP, vN; varying float vB;
@@ -89,54 +85,50 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
           float brushed = step(vB, -1.); f *= 1. - .5 * brushed; // ستيل القطار مفروك بالفرشاة: يلمع بلا ما يصير مراية
           c = mix(c, textureLod(env, hit, (1. - a) * 4.6 + brushed * 3.2).rgb * mix(vec3(1.), tone, metal) * here, f);
         }
-        c *= smoothstep(62., 30., abs(vP.z));   // النفق يبلع كل شي
+        c *= vP.x > 5.1 && vP.z > 5. ? .06 + .94 * smoothstep(46., 6., distance(vP, eye)) : smoothstep(62., 30., abs(vP.z)); // النفق يبلع كل شي، والدرج يذوب بالبعد
         vec3 shown = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));
         gl_FragColor = vec4(raw > .5 ? c : shown, 1.);
       }`,
   }));
 
   // ================= التحميل =================
-  let state = 'none', retry = 0, disposed = false, data = null, skins, cars, leafs, arms = [], solids = [];
+  let state = 'none', retry = 0, disposed = false, data = null, skins, leafs, leaf, summit, arms = [], solids = [];
   async function load() {
     state = 'loading';
     try { const files = await loadStation(); if (!disposed) raise(files); }
     catch (error) { state = 'failed'; retry = performance.now() + 4000; console.warn('المحطة ما تحملت', error); }
   }
-  const picture = (image, repeat) => {
-    const map = keep(new THREE.Texture(image));
-    Object.assign(map, { flipY: false, anisotropy: 4, needsUpdate: true });
-    if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    if (repeat !== null) map.colorSpace = THREE.SRGBColorSpace;
-    else map.generateMipmaps = false, map.minFilter = THREE.LinearFilter;
-    return map;
-  };
-  function unpack({ vertices: n, groups, unit, light, base64 }, parent, count = 0) {
-    const bin = Uint8Array.from(atob(base64), c => c.charCodeAt(0)).buffer, whole = keep(new THREE.BufferGeometry());
-    whole.setAttribute('position', new THREE.BufferAttribute(new Int16Array(bin, 0, n * 4), 4));
-    whole.setAttribute('facing', new THREE.BufferAttribute(new Int8Array(bin, n * 8, n * 4), 4, true));
-    whole.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(bin, n * 12, n * 4), 4, true));
-    whole.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, n * 16, n * 2), 2));
-    if (light) whole.setAttribute('spot', new THREE.BufferAttribute(new Uint16Array(bin, n * 24, n * 2), 2, true));
-    whole.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, n * (light ? 28 : 24)), 1));
-    let start = 0;
-    groups.forEach((size, k) => { if (size) whole.addGroup(start, size, k); start += size; });
-    const mesh = count ? new THREE.InstancedMesh(whole, skins.map(pair => pair[0]), count) : new THREE.Mesh(whole, skins.map(pair => pair[+!!light]));
+  const image2map = (image, repeat) => keep(picture(THREE, image, repeat));
+  function unpack(packed, parent, spots, set = skins) {
+    const { whole, unit } = open(THREE, packed), side = set.map(pair => pair[+!!packed.light]);
+    keep(whole);
+    const mesh = spots ? new THREE.InstancedMesh(whole, side, spots.length) : new THREE.Mesh(whole, side);
     mesh.scale.setScalar(unit);
     mesh.frustumCulled = false;
     parent.add(mesh);
-    if (count) { keep(mesh); CARS.forEach((k, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, k * CAR / unit))); }
+    if (spots) { keep(mesh); spots.forEach((at, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(...at.map(v => v / unit)))); }
     return mesh;
   }
   const train = new THREE.Group();
-  function raise([place, wagon, light, art, ...tiled]) {
+  function raise([place, wagon, light, art, tile, ground, rough, paint, steps, flight, top]) {
     data = place;
-    shared.light.value = picture(light, null);
-    skins = [picture(art, false), ...tiled.map(image => picture(image, true))].map(map => [skin(map, false), skin(map, true)]);
+    shared.light.value = image2map(light, null);
+    const maps = [image2map(art, false), ...[tile, ground, rough, paint].map(image => image2map(image, true))];
+    skins = maps.map(map => [skin(map, false), skin(map, true)]);
     unpack(place.big, root); unpack(place.small, root);
+    // الدرج الطويل: صعدة وحدة تتكرر، والكرت يرسمها كلها بنداء واحد
+    const S = place.stair, lit = image => { const map = image2map(image, null); return maps.map((m, k) => [skins[k][0], skin(m, true, map)]); };
+    const run = Array.from({ length: S.flights }, (_, i) => [0, S.rise + S.up * i, S.start + S.long * i]), dress = lit(flight), crown = new THREE.Group();
+    unpack(steps.flight.big, root, run, dress); unpack(steps.flight.small, root, run, dress);
+    summit = { y: S.rise + S.up * S.flights, z: S.start + S.long * S.flights, x: (S.x[0] + S.x[1]) / 2 };
+    crown.position.set(0, summit.y, summit.z); root.add(crown);
+    const cap = lit(top); unpack(steps.top.big, crown, null, cap); unpack(steps.top.small, crown, null, cap);
+    leaf = unpack(steps.leaf, crown); leaf.position.set(summit.x - S.wide / 2, 0, S.door + 0.1);
     root.add(train);
-    unpack(wagon.body, train, CARS.length);
-    leafs = [unpack(wagon.near, train, CARS.length), unpack(wagon.far, train, CARS.length)];
-    solids = place.solids;
+    const rail = CARS.map(k => [0, 0, k * CAR]);
+    unpack(wagon.body, train, rail);
+    leafs = [unpack(wagon.near, train, rail), unpack(wagon.far, train, rail)];
+    solids = [...place.solids, ...lane()];
     // أذرع البوابات: ثلاث أنابيب حول محور مايل، وحدة منهن دائماً أفقية وتسد الطريق
     const rod = keep(new THREE.CylinderGeometry(0.019, 0.019, 0.56, 10).translate(0, 0.28, 0)), n = rod.attributes.position.count;
     rod.setAttribute('facing', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => i % 4 < 3 ? rod.attributes.normal.array[(i >> 2) * 3 + i % 4] : 0), 4));
@@ -183,9 +175,9 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
     aim();
   }
   const local = () => here.copy(camera.position).applyMatrix4(shared.stage.value);
-  const boxed = ([x0, x1, y0, y1, z0, z1]) => {
+  const boxed = ([x0, x1, y0, y1, z0, z1], exact) => {
     const box = new THREE.Box3();
-    for (const p of [[x0, y0 <= 0 ? -3 : y0, z0], [x1, y1, z1]]) box.expandByPoint(corner.set(...p).applyMatrix4(root.matrixWorld));
+    for (const p of [[x0, y0 <= 0 && !exact ? -3 : y0, z0], [x1, y1, z1]]) box.expandByPoint(corner.set(...p).applyMatrix4(root.matrixWorld));
     return box;
   };
 
@@ -235,48 +227,50 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
     train.clear(); train.removeFromParent(); leafs = [];
     world.retire(OLD);
   }
-  const stair = z => { const [z1, z2, z3, z4, , h1, h2] = data.stair; return z < z3 ? h1 * THREE.MathUtils.clamp((z - z1 + 0.145) / (z2 - z1), 0, 1) : h1 + (h2 - h1) * THREE.MathUtils.clamp((z - z3 + 0.145) / (z4 - z3), 0, 1); };
+  const lane = () => {                          // حيطان الدرج، والجدار حوالي بابه
+    const { x: [x0, x1], start, door: d, wide, high } = data.stair, z = summit.z + d, y = summit.y;
+    return [[x0 - 1, x0, 0, 99, start - 1, z + 2], [x1, x1 + 1, 0, 99, start - 1, z + 2], [x0, summit.x - wide / 2, 0, 99, z, z + 0.2], [summit.x + wide / 2, x1, 0, 99, z, z + 0.2], [x0, x1, y + high, 99, z, z + 0.2]];
+  };
+  function stair(z) {
+    const { foot, first, start, rise, up, long, run, flights } = data.stair, part = (a, l) => THREE.MathUtils.clamp((z - a + 0.145) / l, 0, 1);
+    if (z < start - 0.145) return rise * part(foot, first - foot);
+    const i = THREE.MathUtils.clamp(Math.floor((z - start + 0.145) / long), 0, flights - 1);
+    return rise + up * (i + part(start + i * long, run));
+  }
   function height(x, z) {
     corner.set(x, 0, z).applyMatrix4(shared.stage.value);
-    return corner.x > data.stair[7] - 0.3 && corner.x < data.stair[8] + 0.3 && corner.z > data.stair[0] - 0.2 ? stair(corner.z) : 0;
+    return corner.x > data.stair.x[0] - 0.3 && corner.x < data.stair.x[1] + 0.3 && corner.z > data.stair.foot - 0.2 ? stair(corner.z) : 0;
   }
+  const nearExit = () => data && here.z > summit.z - 0.6 && here.y > summit.y;
+  /* باب آخر الدرج: المدرسة تاخذه منا (school.js) وتقرر شوكت ينفتح. بدونها يبقى مقفول */
+  const exit = {
+    get climb() { return inside && data && here.x > data.stair.x[0] - 0.3 ? THREE.MathUtils.clamp(here.y / summit.y, 0, 1) : 0; },
+    get near() { return nearExit(); },
+    place(to, [x, y, z]) {                      // يحط جذر المدرسة بحيث بابها (x, y, z بمحاورها) ينطبق على بابنا
+      to.rotation.y = root.rotation.y - Math.PI / 2;
+      to.position.set(summit.x, summit.y, summit.z + data.stair.door + 0.2).applyMatrix4(root.matrixWorld);
+      to.position.sub(corner.set(x, y, z).multiplyScalar(s).applyEuler(to.rotation));
+      return to;
+    },
+    get hole() { const { wide: w, high: h, door: d } = data.stair, z = summit.z + d; return boxed([summit.x - w / 2 - 0.02, summit.x + w / 2 + 0.02, summit.y - 0.02, summit.y + h + 0.02, z + 0.05, z + 0.14], true); },
+    open(on) { leaf.visible = !on; },
+    draw() { shared.eye.value.copy(local()); renderer.render(scene, camera); },
+    over(portal) { shared.eye.value.copy(local()); portal.over(scene); },
+    get shut() { return !leaf || leaf.visible; },
+    push: null,                                 // لمسة على الباب
+    painted: null,                              // المدرسة ترسم نفسها ورا الفتحة
+    leave() { inside = false; sound.leave(); },
+  };
+  const shake = () => { if (!exit.push?.()) sound.rattle(); };
 
   // ================= باب القاعة =================
-  const veil = new THREE.Scene(), mask = new THREE.Mesh(keep(new THREE.BoxGeometry(1, 1, 1)), keep(new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.BackSide })));
-  veil.add(mask);
-  function rect(box) {                          // مستطيل الفتحة على الشاشة، حتى ما نرسم المحطة إلا داخله
-    let x0 = 1, x1 = -1, y0 = 1, y1 = -1, behind = 0;
-    for (let i = 0; i < 8; i++) {
-      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(camera.matrixWorldInverse);
-      if (corner.z > -0.02) { behind++; continue; }
-      corner.applyMatrix4(camera.projectionMatrix);
-      x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
-    }
-    if (behind === 8) return null;
-    if (behind) return [0, 0, 1, 1];
-    [x0, y0, x1, y1] = [x0, y0, x1, y1].map(v => THREE.MathUtils.clamp(v / 2 + 0.5, 0, 1));
-    return x0 < x1 && y0 < y1 ? [x0, y0, x1 - x0, y1 - y0] : null;
-  }
-  const size = new THREE.Vector2(), gate = {
+  const portal = keep(createPortal(THREE, world)), gate = {
     paint() {                                   // تناديها طبقة الباب قبل ما ترسم القاعة فوقنا
       const side = door();
       if (!side || !swing || state !== 'ready') return;
-      const box = side.hole; camera.updateMatrixWorld();
-      const at = rect(box);
-      if (!at) return;
-      const target = renderer.getRenderTarget();
-      if (target) size.set(target.width, target.height); else renderer.getSize(size);
-      const cut = [Math.floor(at[0] * size.x) - 1, Math.floor(at[1] * size.y) - 1, Math.ceil(at[2] * size.x) + 3, Math.ceil(at[3] * size.y) + 3];
-      const scissor = on => { if (target) { target.scissor.set(...(on ? cut : [0, 0, size.x, size.y])); target.scissorTest = on; renderer.setRenderTarget(target); } else { renderer.setScissor(...(on ? cut : [0, 0, size.x, size.y])); renderer.setScissorTest(on); } };
-      scissor(true);
       train.visible = false;                    // احنا داخله هسه، فما نشوفه
-      shared.eye.value.copy(local());
-      renderer.render(scene, camera);
+      portal.paint(side.hole, () => { shared.eye.value.copy(local()); renderer.render(scene, camera); });
       train.visible = true;
-      scissor(false);
-      renderer.clearDepth();
-      box.getCenter(mask.position); box.getSize(mask.scale);
-      renderer.render(veil, camera);
     },
   };
   function knob() {                             // باب القاعة ينفتح مرة، ويبقى مفتوح
@@ -301,10 +295,8 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
   const onKey = e => {
     sound.unlock();
     if (e.code !== 'KeyE' || e.repeat || world.controls.enabled) return;
-    if (inside) { if (nearExit()) shake(); } else if (door()?.near) knob();
+    if (inside) { if (nearExit() && exit.shut) shake(); } else if (door()?.near) knob();
   };
-  const nearExit = () => data && here.z > data.stair[3] && here.x > data.stair[7] - 0.2;
-  const shake = () => sound.rattle();
   const unlock = () => { if (inside || swing) sound.unlock(); };
   addEventListener('keydown', onKey);
   addEventListener('pointerdown', unlock);
@@ -319,19 +311,20 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
     edge = 0.28;
   }
   world.shared.station = {
-    get state() { local(); return { state, inside, phase, x: here.x, y: here.y, z: here.z, swing, travel, resumed, sound: sound.state }; }, // للفحص
-    root,
+    get state() { local(); return { state, inside, phase, x: here.x, y: here.y, z: here.z, swing, travel, resumed, top: summit?.y, sound: sound.state }; }, // للفحص
+    root, exit,
   };
 
   return {
     get render() {
       if (!inside) return null;
-      return () => { shared.eye.value.copy(local()); renderer.render(scene, camera); };
+      return () => (exit.painted ?? exit.draw)();
     },
     update(dt) {
       if (!inside) return hall(dt);
       const p = local();
       edge = Math.min(0.28, Math.max(edge, p.x - 0.25)); // وراك باب القطار: ما ترجع، وما توگع بالسكة
+      sound.climb(exit.climb);
       let moved = ride(dt);
       for (const arm of arms) {
         const goal = Math.abs(p.z - arm.z) < 0.34 && p.y < 2 ? THREE.MathUtils.clamp((p.x - LANE[0]) / LANE[1], 0, 1) : p.x > LANE[0] + LANE[1] / 2 ? 1 : 0;
@@ -348,7 +341,7 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
       if (inside) {
         line.applyMatrix4(shared.stage.value);
         const hits = (x0, y0, z0, x1, y1, z1) => line.intersectsBox(new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)));
-        if (nearExit() && hits(8.9, data.stair[6], data.stair[4] - 0.2, 10.9, data.stair[6] + 2.2, data.stair[4] + 0.1)) { shake(); return true; }
+        if (nearExit() && exit.shut && hits(summit.x - 0.8, summit.y, summit.z + data.stair.door - 0.1, summit.x + 0.8, summit.y + 2.3, summit.z + data.stair.door + 0.2)) { shake(); return true; }
         const [fx, fy, fz] = data.phone;
         if (Math.hypot(here.x - fx, here.z - fz - 0.4) < 1.6 && hits(fx - 0.3, fy - 0.5, fz - 0.4, fx + 0.3, fy + 0.6, fz + 1.2)) { sound.dial(); return true; }
         return false;
@@ -363,7 +356,7 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
       return {
         gravity: CONFIG.worlds.white.gravity,
         floor: (x, z) => root.position.y + height(x, z) * s,
-        get boxes() { return [...walls, boxed([-9, edge, 0, 4, -40, 40])]; },
+        get boxes() { const [a, z] = [summit.x, summit.z + data.stair.door]; return [...walls, boxed([-9, edge, 0, 4, -40, 40]), ...exit.shut ? [boxed([a - 0.6, a + 0.6, 0, 99, z + 0.05, z + 0.3])] : []]; },
       };
     },
     dispose() {

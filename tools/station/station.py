@@ -4,7 +4,8 @@ import math, random
 from shapes import Shape, V
 CAR = -1.36; PITCH = 1.524; END = 36; WALL = 5.0; TOP = 3.4
 ALC = (-5.5, 5.5); BACK = 12.0; STAIR = (8.7, 11.1); LANE = 6.4
-RISE, RUN, N = .175, .29, 14; Z1 = 5.8; Z2 = Z1 + RUN * N; Z3 = Z2 + 1.5; Z4 = Z3 + RUN * N; Z5 = Z4 + 2.0; H1 = RISE * N; H2 = 2 * H1
+RISE, RUN, N = .175, .29, 14; Z1 = 5.8; Z2 = Z1 + RUN * N; Z3 = Z2 + 1.5; H1 = RISE * N
+FLIGHTS, UP, LONG = 26, 2.4384, 6.096; SLOPE = UP / (RUN * N)   # القطعة المتكررة: طولها وارتفاعها بعدد كامل من الكاشي، حتى ما يبين الفاصل
 STEEL, GREEN, DARK, CHROME = '#c4c6c8', '#33483f', '#2b3236', '#d8dadb'
 def zones(f):                                  # النص بدقة عالية، والأطراف المظلمة بدقة قليلة
     for a, b, k in ((-END, -18, .3), (-18, -6, 1), (-6, 6, 1), (6, 18, 1), (18, END, .3)): f(a, b, k)
@@ -146,37 +147,20 @@ def can(S):                                    # سلة شبك حديد
     for y, r in ((.05, .205), (.3, .218), (.55, .233), (.78, .249)): S.tube([(math.cos(i * .3307) * r, y, math.sin(i * .3307) * r) for i in range(20)], .009, 5, caps=False, c='#4d5752', gl=.35)
     S.lathe([(.0, .06), (.195, .06), (.23, .72), (.21, .74), (.12, .69), (0, .66)], 18, c='#16171a', gl=.45); S.solid(-.25, .25, 0, .9, -.25, .25)
     for i in range(5): S.lathe_at(math.cos(i * 1.4) * .1, .69, math.sin(i * 1.4) * .1, [(0, 0), (.032, 0), (.042, .11), (.04, .11), (0, .1)], ('#e4dfd2', '#a33327', '#d9d9d9', '#e4dfd2', '#45639a')[i])
-def stairs(S):
-    x0, x1 = STAIR; w = x1 - x0; q = S.quad
-    for z0, y0 in ((Z1, 0), (Z3, H1)):
-        for i in range(N):
-            z, y = z0 + i * RUN, y0 + i * RISE; q((x1, y, z), (-w, 0, 0), (0, RISE, 0), 2, dens=40, c='#cfcac0'); q((x0, y + RISE, z + RUN), (w, 0, 0), (0, 0, -RUN), 2, dens=40, gl=.25); S.box((x0 + x1) / 2, y + RISE - .008, z + .022, w, .022, .05, .004, c='#8d8f90', gl=.7)
-    for a, b, y in ((ALC[1], Z1, 0), (Z2, Z3, H1), (Z4, Z5, H2)): q((x0, y, b), (w, 0, 0), (0, 0, a - b), 2, dens=46, gl=.3)
-    for a, b, y, t in ((ALC[1], Z2 + .6, 0, 5.05), (Z2 + .6, Z5, H1 - .3, H2 + 2.5)):
-        q((x0, y, b), (0, 0, a - b), (0, t - y, 0), 1, dens=38, gl=.42); q((x1, y, a), (0, 0, b - a), (0, t - y, 0), 1, dens=38, gl=.42)
-    for a, ya, b, yb in ((ALC[1], 2.95, Z1, 2.95), (Z1, 2.95, Z2, H1 + 2.55), (Z2, H1 + 2.55, Z3 - .3, H1 + 2.55), (Z3 - .3, H1 + 2.55, Z4, H2 + 2.45), (Z4, H2 + 2.45, Z5, H2 + 2.45)): q((x0, ya, a), (w, 0, 0), (0, yb - ya, b - a), 3, dens=26, c='#fbf6ea')
+def steps(S, z0, y0, rise, x0, x1):             # صعدة وحدة: ١٤ درجة بحواف معدن
+    w = x1 - x0; q = S.quad
+    for i in range(N):
+        z, y = z0 + i * RUN, y0 + i * rise; q((x1, y, z), (-w, 0, 0), (0, rise, 0), 2, dens=40, c='#cfcac0'); q((x0, y + rise, z + RUN), (w, 0, 0), (0, 0, -RUN), 2, dens=40, gl=.25); S.box((x0 + x1) / 2, y + rise - .008, z + .022, w, .022, .05, .004, c='#8d8f90', gl=.7)
+def stairs(S):                                 # أول صعدة بس. الباقي داخل steps.py، قطعة تتكرر
+    x0, x1 = STAIR; w = x1 - x0; q = S.quad; steps(S, Z1, 0, RISE, x0, x1)
+    for a, b, y in ((ALC[1], Z1, 0), (Z2, Z3, H1)): q((x0, y, b), (w, 0, 0), (0, 0, a - b), 2, dens=46, gl=.3)
+    q((x0, 0, Z3), (0, 0, ALC[1] - Z3), (0, 5.4, 0), 1, dens=38, gl=.42); q((x1, 0, ALC[1]), (0, 0, Z3 - ALC[1]), (0, 5.4, 0), 1, dens=38, gl=.42)
+    for a, ya, b, yb in ((ALC[1], 2.95, Z1, 2.95), (Z1, 2.95, Z2, H1 + 2.55), (Z2, H1 + 2.55, Z3 - .3, H1 + 2.55), (Z3 - .3, H1 + 2.55, Z3, H1 + 2.55 + .3 * SLOPE)): q((x0, ya, a), (w, 0, 0), (0, yb - ya, b - a), 3, dens=26, c='#fbf6ea')
     for x in (x0 + .07, x1 - .07, (x0 + x1) / 2):   # درابزين
-        mid = x == (x0 + x1) / 2; p = [(x, .9, Z1 - .25), (x, .9, Z1), (x, H1 + .9, Z2), (x, H1 + .9, Z3), (x, H2 + .9, Z4), (x, H2 + .9, Z4 + .3)]; S.tube(p, .022, 10, c=CHROME, gl=.84)
-        for z, y in ((Z1, 0), ((Z1 + Z2) / 2, H1 / 2), (Z2, H1), (Z3, H1), ((Z3 + Z4) / 2, H1 * 1.5), (Z4, H2)): S.tube([(x, y + .9, z), (x, y if mid else y + .82, z)] if mid else [(x, y + .88, z), (x + (.07 if x > 10 else -.07), y + .84, z)], .016, 8, c=CHROME, gl=.8)
-        if mid: S.solids.append([x - .03, x + .03, 0, 6, Z1 - .2, Z4 + .3])
-    S.solids += [[x0 - 1, x0, 0, 9, ALC[1], Z5 + 1], [x1, x1 + 1, 0, 9, ALC[1], Z5 + 1], [x0, x1, 0, 9, Z5 - .06, Z5 + 1]]
-    for z, y, p in ((Z2 + .55, H1 + 2.47, 17), (Z4 + .8, H2 + 2.37, 9)): fixture(S, (x0 + x1) / 2, y, z, False, p, across=True)
+        mid = x == (x0 + x1) / 2; p = [(x, .9, Z1 - .25), (x, .9, Z1), (x, H1 + .9, Z2), (x, H1 + .9, Z3)]; S.tube(p, .022, 10, c=CHROME, gl=.84)
+        for z, y in ((Z1, 0), ((Z1 + Z2) / 2, H1 / 2), (Z2, H1)): S.tube([(x, y + .9, z), (x, y, z)] if mid else [(x, y + .88, z), (x + (.07 if x > 10 else -.07), y + .84, z)], .016, 8, c=CHROME, gl=.8)
+    fixture(S, (x0 + x1) / 2, H1 + 2.47, Z2 + .55, False, 17, across=True)
     with S.push((x0 + x1) / 2, 2.68, ALC[1] - .06, math.pi): S.box(0, 0, 0, 2.3, .38, .05, .006, c='#17171a', faces=dict(F='exit'))
-    # باب الشارع: مسدود. ثلج الليلة يبين من زجاجه، وذايب شوية گدامه
-    q((x1, H2, Z5), (-w, 0, 0), (0, 2.6, 0), 1, dens=46, gl=.42); cx = (x0 + x1) / 2
-    with S.push(cx, H2, Z5 - .01, math.pi):
-        for s in (-.99, .99): S.box(s, 1.06, .03, .1, 2.12, .1, .01, c=GREEN, gl=.3)
-        S.box(0, 2.13, .03, 2.08, .1, .1, .01, c=GREEN, gl=.3)
-        for s in (-1, 1):
-            def P(u, v, s=s): return (s * .47 + u, v, .055)
-            S.grid([-.455, .455], [.02, 2.07], [(-.28, .28, 1.15, 1.85)], P, res=.3, c='#3d5a4d', gl=.3); S.quad((s * .47 - .28, 1.15, .03), (.56, 0, 0), (0, .70, 0), 0, 'street_' + 'ab'[s > 0], res=.12, c='#c8d4f0', e=.95)
-            for i in range(9): S.tube([(s * .47 - .28 + i * .07, 1.15, .034), (s * .47 - .28 + i * .07, 1.85, .034)], .0016, 4, caps=False, c='#222')
-            for i in range(10): S.tube([(s * .47 - .28, 1.15 + i * .075, .034), (s * .47 + .28, 1.15 + i * .075, .034)], .0016, 4, caps=False, c='#222')
-            for a, b in (((-.29, 1.14), (.29, 1.14)), ((-.29, 1.86), (.29, 1.86)), ((-.29, 1.14), (-.29, 1.86)), ((.29, 1.14), (.29, 1.86))): S.tube([(s * .47 + a[0], a[1], .056), (s * .47 + b[0], b[1], .056)], .012, 6, c='#2f473c', gl=.3)
-            S.tube([(s * .47 - .36, 1.0, .06), (s * .47 - .36, 1.0, .14), (s * .47 + .36, 1.0, .14), (s * .47 + .36, 1.0, .06)], .018, 8, bend=.05, c=CHROME, gl=.85); S.box(s * .47, .17, .06, .84, .26, .006, .002, c=STEEL, gl=.75)
-        S.light(V(0, 1.5, .1), V(1.5, 0, 0), V(0, .7, 0), 7, (.42, .60, 1)); S.box(0, 2.33, .05, .62, .24, .1, .01, c='#1b1b1b'); S.quad((-.28, 2.23, .102), (.56, 0, 0), (0, .2, 0), 0, 'exit_word', res=.2, e=1.9)
-        r = random.Random(5)
-        for i in range(34): a = r.uniform(-.95, .95); d = r.random() ** 2; S.lathe_at(a, 0, .10 + d * .5, [(R := r.uniform(.03, .11) * (1.2 - d), 0), (R * .75, R * .28), (R * .3, R * .42), (0, R * .45)], '#e8eef6', 9)
 def kiosk(S):                                  # كشك جرايد بالحائط، ضواه بعده شاعل
     z0, z1 = 7.0, 10.0
     with S.push(WALL, 0, z0 + 1.5, -math.pi / 2):  # محاوره: x يمين، z لبرّه

@@ -250,7 +250,7 @@ export function createCinemaSound(volume) {
 /* ---------- أصوات المحطة ----------
    كلها تتولد: نيون وهواء نفق وقطرات ماي، والقطار من جرس أبوابه لحد ما يختفي، وكلها تمر بصدى صالة كاشي. */
 export function createStationSound(volume) {
-  let ctx, master, room, noise, air, idle, roll, motor, whine, squeal, drips, here = false, coach = false, disposed = false;
+  let ctx, master, room, noise, air, idle, roll, motor, whine, squeal, drips, high = false, here = false, coach = false, disposed = false;
   const hush = () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); };
   document.addEventListener('visibilitychange', hush);
   const gain = (value, ...to) => { const g = ctx.createGain(); g.gain.value = value; to.forEach(t => g.connect(t)); return g; };
@@ -289,7 +289,7 @@ export function createStationSound(volume) {
   const slide = (at, length, f, loud) => { const g = gain(0, room), s = ctx.createBufferSource(), now = ctx.currentTime + at; s.buffer = noise; s.loop = true; s.connect(filter('bandpass', f, 0.8, g)); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(loud, now + 0.12); g.gain.setValueAtTime(loud, now + length * 0.8); g.gain.linearRampToValueAtTime(0, now + length); s.start(now); s.stop(now + length + 0.02); };
   const live = play => (...args) => { if (ctx) play(...args); };
   function drip() {
-    if (!here || document.hidden || ctx.state !== 'running' || Math.random() < 0.4) return;
+    if (!here || high || document.hidden || ctx.state !== 'running' || Math.random() < 0.4) return;
     const o = tone(900 + Math.random() * 900, 0, 0.12, 0.05), now = ctx.currentTime; o.frequency.exponentialRampToValueAtTime(o.frequency.value * 1.7, now + 0.05);
     if (Math.random() < 0.12) { const g = gain(0, room), s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(filter('lowpass', 90, 0.7, g)); g.gain.linearRampToValueAtTime(0.9, now + 3); g.gain.linearRampToValueAtTime(0, now + 7); s.start(now); s.stop(now + 7.1); } // قطار بعيد بخط ثاني
   }
@@ -300,6 +300,8 @@ export function createStationSound(volume) {
   }
   return {
     unlock, enter,
+    climb: live(k => { glide(air.gain, 0.02 + 0.98 * Math.max(0, 1 - k * 4) ** 2, 0.5); high = k > 0.12; }), // المحطة تبقى جوّه، والدرج ساكت
+    leave: () => { here = false; if (ctx) glide(master.gain, 0, 0.3); },
     near: live(open => { if (!here) { glide(air.gain, open * 0.5); glide(idle.gain, open * 0.22); } }),
     creak: live(() => { slide(0, 1.1, 460, 0.05); tone(110, 0, 0.3, 0.12); }),
     chime: live(() => { tone(740, 0, 0.9, 0.16); tone(587, 0.42, 1.2, 0.16); tone(1480, 0, 0.4, 0.03); }),
@@ -317,5 +319,71 @@ export function createStationSound(volume) {
     dial: live(() => { for (const f of [350, 440]) { const g = gain(0, room), o = ctx.createOscillator(), now = ctx.currentTime; o.frequency.value = f; o.connect(g); g.gain.linearRampToValueAtTime(0.03, now + 0.05); g.gain.setValueAtTime(0.03, now + 3.2); g.gain.linearRampToValueAtTime(0, now + 3.25); o.start(); o.stop(now + 3.3); } burst(0, 0.06, 1200, 1, 0.3); }),
     get state() { return { context: ctx?.state, here, air: air?.gain.value, roll: roll?.gain.value }; },
     dispose() { disposed = true; clearInterval(drips); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
+  };
+}
+
+/* المدرسة: هوا، وعصافير، ومولّدة بعيدة، وحبل السارية. والغريب الوحيد بيها ضحكات البنات (تسجيل حقيقي، CREDITS.md) */
+export function createSchoolSound(volume) {
+  let ctx, master, out, hall, noise, air, engine, rope, muffle, pan, girls, giggle = null, clips = null, pack = null, timers = [], here = false, wall = 1, disposed = false, last = -1;
+  const hush = () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); };
+  document.addEventListener('visibilitychange', hush);
+  const gain = (value, ...to) => { const g = ctx.createGain(); g.gain.value = value; to.forEach(t => g.connect(t)); return g; };
+  const filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+  const loop = to => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(to); s.start(0, Math.random() * 2); return s; };
+  const wave = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+  const glide = (param, value, time = 0.2) => param.setTargetAtTime(value, ctx.currentTime, time);
+  const live = play => (...args) => (ctx ? play(...args) : undefined);
+  function unlock() {
+    if (disposed) return;
+    if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return;
+    ctx = new Context();
+    master = gain(volume, ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    hall = ctx.createConvolver(); const echo = ctx.createBuffer(2, ctx.sampleRate * 1.3, ctx.sampleRate); // صدى صفوف وطرمة: قصير وناشف
+    for (let c = 0; c < 2; c++) { const e = echo.getChannelData(c); for (let i = 0; i < e.length; i++) e[i] = (Math.random() * 2 - 1) * (1 - i / e.length) ** 5; }
+    hall.buffer = echo; hall.connect(gain(0.35, master));
+    out = gain(1, master, hall);
+    muffle = filter('lowpass', 9000, 0.3, master); air = gain(0, muffle);
+    const gust = gain(0.10, air); loop(filter('bandpass', 420, 0.5, gust)); loop(filter('lowpass', 170, 0.4, gain(0.22, air)));
+    const slow = gain(0.06, gust.gain); wave('sine', 0.09, slow); wave('sine', 0.053, slow);
+    engine = gain(0.05, filter('lowpass', 210, 0.6, air)); const beat = gain(0.5, engine); wave('sawtooth', 47, beat); wave('square', 11.7, gain(0.25, beat.gain)); // مولّدة ورا البيوت
+    rope = gain(0, air);
+    pan = ctx.createStereoPanner?.() ?? gain(1); girls = filter('lowpass', 1500, 0.4, gain(1, pan)); pan.connect(master); pan.connect(hall);
+    later(birds, 2600); later(tapping, 1700);
+    if (pack) decode();
+    if (here) enter();
+  }
+  const later = (play, every) => { const again = () => { timers[play.name === 'birds' ? 0 : 1] = setTimeout(() => { if (here && !document.hidden && ctx.state === 'running') play(); again(); }, every * (0.5 + Math.random() * 1.6)); }; again(); };
+  const tone = (f, at, length, loud, type = 'sine', to = out) => { const g = gain(0, to), o = ctx.createOscillator(), now = ctx.currentTime + at; o.type = type; o.frequency.value = f; o.connect(g); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(loud, now + 0.006); g.gain.exponentialRampToValueAtTime(1e-4, now + length); o.start(now); o.stop(now + length + 0.02); return o; };
+  const burst = (at, length, f, q, loud, to = out) => { const g = gain(0, to), s = ctx.createBufferSource(), now = ctx.currentTime + at; s.buffer = noise; s.loop = true; s.connect(filter('bandpass', f, q, g)); g.gain.setValueAtTime(loud, now); g.gain.exponentialRampToValueAtTime(1e-4, now + length); s.start(now, Math.random() * 2); s.stop(now + length + 0.02); };
+  function birds() { const n = 1 + Math.floor(Math.random() * 4), f = 3200 + Math.random() * 1400, loud = 0.006 + Math.random() * 0.012; for (let i = 0; i < n; i++) { const t = i * (0.13 + Math.random() * 0.06), o = tone(f, t, 0.09, loud, 'sine', air), now = ctx.currentTime + t; o.frequency.setValueAtTime(f * 1.25, now); o.frequency.exponentialRampToValueAtTime(f * 0.8, now + 0.08); } }
+  function tapping() { const n = 1 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) { const t = i * (0.4 + Math.random() * 0.3); tone(1730, t, 0.5, 0.10, 'sine', rope); tone(2890, t, 0.25, 0.06, 'sine', rope); burst(t, 0.03, 3000, 1, 0.15, rope); } } // حبل السارية يدگ بالحديد
+  function enter() { here = true; if (!ctx) { unlock(); return; } glide(air.gain, 1, 0.5); }
+  function decode() { const [bytes, times] = pack; pack = null; ctx.decodeAudioData(bytes).then(buffer => { clips = { buffer, times }; }, () => {}); }
+  const aim = live((side, front, far) => { pan.pan && glide(pan.pan, side * 0.85, 0.1); glide(girls.frequency, (front < 0 ? 0.75 : 1) * (900 + 9000 / Math.max(4, far)), 0.1); });
+  return {
+    unlock, enter, aim,
+    voices(got) { pack = got; if (ctx && pack) decode(); },
+    near: live(open => { glide(air.gain, open * 0.55, 0.3); }),
+    place: live((open, pole) => { if (wall !== open) { wall = open; glide(muffle.frequency, open < 1 ? 1300 : 9000, 0.4); } glide(rope.gain, 1 / (1 + (pole / 7) ** 2), 0.3); }),
+    laugh: live((side, front, far, loud) => {   // يرجع طولها بالثواني
+      if (!clips || ctx.state !== 'running') return 0;
+      let i; do i = Math.floor(Math.random() * clips.times.length); while (i === last); last = i;
+      const [at, long] = clips.times[i], s = ctx.createBufferSource(), now = ctx.currentTime; giggle = { s, g: gain(loud * 5 / Math.max(6, far), girls) };
+      s.buffer = clips.buffer; s.connect(giggle.g); s.start(now, at, long); aim(side, front, far);
+      return long;
+    }),
+    quiet: live(() => { if (giggle) { glide(giggle.g.gain, 0, 0.12); giggle.s.stop(ctx.currentTime + 0.8); giggle = null; } }),
+    latch: live(() => { burst(0, 0.05, 1700, 1.5, 0.5); tone(190, 0.02, 0.12, 0.25); for (let i = 0; i < 7; i++) burst(0.15 + i * 0.16, 0.14, 380 + i * 22, 5, 0.05); }),
+    shut: live(() => { burst(0, 0.16, 300, 0.8, 0.8); tone(74, 0, 0.3, 0.5); burst(0.05, 0.05, 1900, 1.6, 0.35); }),
+    rattle: live(() => { for (const t of [0, 0.12, 0.21]) { burst(t, 0.07, 700, 1, 0.5); tone(140, t, 0.1, 0.2); } }),
+    chain: live(() => { for (let i = 0; i < 9; i++) burst(i * 0.045 + Math.random() * 0.02, 0.05, 3200 + Math.random() * 2400, 3, 0.22); tone(118, 0, 0.4, 0.2); }),
+    bell: live(() => { for (let i = 0; i < 46; i++) { const t = i * 0.062; tone(1244, t, 0.5, 0.045, 'sine'); tone(2090, t, 0.3, 0.03); tone(3420, t, 0.12, 0.02); } }), // جرس كهرباء، ثلاث ثواني
+    get state() { return { context: ctx?.state, here, clips: !!clips }; },
+    dispose() { disposed = true; timers.forEach(clearTimeout); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
   };
 }

@@ -50,6 +50,9 @@ CONFIG.cinema = {
 CONFIG.station = {
   sound: 0.6,                                  // علو صوت المحطة والقطار من ٠ إلى ١
 };
+CONFIG.school = {
+  sound: 0.6,                                  // علو صوت المدرسة والضحكات من ٠ إلى ١
+};
 CONFIG.moon = {
   soilTile: 1.3,                               // كل كم متر يتكرر نسيج التربة
   pebbles: 110,

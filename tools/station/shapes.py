@@ -11,6 +11,7 @@ def srgb(c):
         c = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     c = np.asarray(c, 'f8'); return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 class Shape:
+    lift = .0008                                # بعد الرسم عن وجه الصندوق
     """big: مستطيلات كبيرة ضوؤها بصورة. small: قطع ضوؤها باللون على الرؤوس."""
     def __init__(self, rects):
         self.rects, self.M, self.stack, self.solids, self.lights = rects, np.eye(4), [], [], []
@@ -68,7 +69,7 @@ class Shape:
                 for d2 in S: face(at[a, c, d2, 0], at[a, c, d2, 1], at[a, c, d2, 2])
         P = np.array(P) + V(x, y, z); self.add(P, N, UV if mat in TILED else self.white(len(P)), F, mat, **k); e = b + .0006
         for f, r in (faces or {}).items():
-            o = dict(mat=0, r=r, gl=k.get('gl', 0)) if isinstance(r, str) else {'mat': 0, **r}; X, Y, Z = w / 2, h / 2, d / 2; t = .0008
+            o = dict(mat=0, r=r, gl=k.get('gl', 0)) if isinstance(r, str) else {'mat': 0, **r}; X, Y, Z = w / 2, h / 2, d / 2; t = self.lift
             q = dict(F=((-X + e, -Y + e, Z + t), (w - 2 * e, 0, 0), (0, h - 2 * e, 0)), K=((X - e, -Y + e, -Z - t), (-w + 2 * e, 0, 0), (0, h - 2 * e, 0)), R=((X + t, -Y + e, Z - e), (0, 0, -d + 2 * e), (0, h - 2 * e, 0)), L=((-X - t, -Y + e, -Z + e), (0, 0, d - 2 * e), (0, h - 2 * e, 0)), T=((-X + e, Y + t, Z - e), (w - 2 * e, 0, 0), (0, 0, -d + 2 * e)))[f]; self.quad(V(*q[0]) + V(x, y, z), q[1], q[2], res=.4, **o)
     def white(self, n): x, y, w, h = self.rects['white']; return np.tile([x + w / 2, y + h / 2], (n, 1))
     def lathe(self, prof, seg=16, mat=4, arc=(0, 2 * math.pi), **k):

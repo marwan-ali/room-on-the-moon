@@ -34,7 +34,7 @@ with sync_playwright() as p:
         for n,v in VIEWS.items():
             if want and n not in want: continue
             jump(*v); g.wait_for_timeout(900); S(n)
-        if not want or 'top' in want: jump(10.5,16.4,math.pi,.0); g.wait_for_timeout(1000); S('top'); jump(10.5,12,0,-.35); g.wait_for_timeout(900); S('down')
+        if not want or 'top' in want: jump(9.3,10.4,math.pi,.35); g.wait_for_timeout(1000); S('top'); jump(9.3,60,0,-.4); g.wait_for_timeout(900); S('down')
         print(info())
     else:
         from touch import touch,DOOR,CLOSET
@@ -63,7 +63,7 @@ with sync_playwright() as p:
         until("world.shared.station.state.phase==='gone'"); g.wait_for_timeout(800); after=info(); print('قبل',before,'بعد',after,'كومة',heap()); S('9gone')
         check(after['textures']<before['textures']-20 and after['geometries']<before['geometries'],'العالم القديم انحذف'); check(g.evaluate("!world.shared.room&&!world.shared.elevator&&!world.shared.cinema&&!world.isEnabled('moon')"),'الطبقات القديمة راحت')
         jump(1.2,0,W); g.keyboard.down('KeyW'); g.wait_for_timeout(2500); g.keyboard.up('KeyW'); s=st(); check(s['x']>.4 and abs(s['y']-1.63)<.2,'ما يوگع بالسكة')
-        # من البوابة للدرج ولباب الشارع، مشي
+        # من البوابة للدرج، مشي
         def walk(points):
             g.keyboard.down('KeyW')
             for X,Z in points:
@@ -73,7 +73,7 @@ with sync_playwright() as p:
                     a=math.atan2(s['x']-X,s['z']-Z); g.evaluate("([a])=>{const c=world.camera.position;jumpTo(c.x,c.z,a+world.shared.station.root.rotation.y)}",[a]); g.wait_for_timeout(110)
                 else: bad.append(f'علگ قبل {X},{Z}'); print('علگ',s); break
             g.keyboard.up('KeyW')
-        walk([(5.6,-.8),(7.4,-.8)]); check(st()['x']>7,'عبر البوابة'); walk([(9.3,4.4),(9.3,9.9),(9.3,15.6)]); s=st(); check(s['y']>6.2,'صعد الدرج'); S('9street'); g.keyboard.down('KeyW'); jump(9.4,16.6,math.pi); g.wait_for_timeout(1500); g.keyboard.up('KeyW'); check(st()['z']<17.3,'باب الشارع مسدود'); print(st())
+        walk([(5.6,-.8),(7.4,-.8)]); check(st()['x']>7,'عبر البوابة'); walk([(9.3,4.4),(9.3,9.9),(9.3,15.6)]); s=st(); check(s['y']>5.2,'يصعد الدرج الطويل'); S('9stairs'); print(s)   # الباقي داخل school.py
         # يسد اللعبة ويفتحها: يرجع للمحطة بلا ما يحمل القمر
         asked.clear(); g.reload(); g.wait_for_function('window.world?.shared.station?.state.inside',timeout=60000); g.wait_for_timeout(500); S('9again'); check(not any('moon-' in u or 'room' in u.split('/')[-1] for u in asked),'الرجوع ما يحمل المرحلة الأولى'); check(g.is_visible('#again'),'زر من البداية')
         g.tap('#again'); g.wait_for_function('window.world?.shared.room?.ready',timeout=60000); check(not g.is_visible('#again'),'من البداية يرجع للقمر')

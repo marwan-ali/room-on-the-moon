@@ -1,16 +1,17 @@
 import { LAYERS } from './layers.js';
 import { createWorld } from './world.js';
 import { buildButtons, openStart } from './ui.js';
-import { progress } from './layers/station.js';
+import { progress } from './baked.js';
 
 const msg = document.getElementById('msg');
 try {
   const THREE = await import('three');
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
   const world = createWorld(THREE, OrbitControls);
-  const resumed = progress.at === 'station', layers = LAYERS.filter(layer => !resumed || !layer.chapter); // مرحلة محفوظة: ما نحمل الي قبلها
+  const stage = { station: 2, school: 3 }[progress.at] ?? 1, resumed = stage > 1;
+  const layers = LAYERS.filter(layer => (layer.chapter ?? Infinity) >= stage); // مرحلة محفوظة: ما نحمل الي قبلها
   for (const layer of layers) {
-    const load = resumed && layer.resume || layer.load;
+    const load = layer.id === progress.at && layer.resume || layer.load;
     if (load) layer.assets = await load((done, all) => { msg.textContent = `جاري تجهيز ${layer.label}… ${done} من ${all}`; });
   }
   layers.forEach(world.register);
