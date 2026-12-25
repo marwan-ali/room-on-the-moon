@@ -7,3 +7,6 @@ tools/room/*.bin
 tools/test/out/
 __pycache__/
 .DS_Store
+tools/cinema/posters/
+tools/cinema/*.bin
+tools/cinema/bake

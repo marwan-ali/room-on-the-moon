@@ -18,6 +18,7 @@ with sync_playwright() as p:
     # عدد الطوابق يتغير بالملف نفسه: أول تحميل لازم يشتغل وحده، بلا إطفاء وتشغيل
     g.route('http://x.test/js/config.js',lambda r:r.fulfill(content_type='text/javascript',body=re.sub(r'floors: \d+',f'floors: {FLOORS}',open('../../js/config.js').read())))
     g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready||/ما اشتغل/.test(msg.textContent)',timeout=60000)
+    g.evaluate("world.toggle('cinema')")          # السينما إلها فحصها (cinema.py)، وهنا نفحص المصعد وحده وجدار قاعه
     d=c.new_cdp_session(g); st=lambda:g.evaluate('world.shared.elevator.state')
     def S(n): g.screenshot(path=f'out/lift-{n}.png'); shots.append(n)
     def until(cond,t=60000):

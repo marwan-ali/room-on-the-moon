@@ -490,6 +490,9 @@ export function buildElevator({ THREE, CONFIG, world }) {
   let travel = 0, speed = 0, goal = 0, riding = false, armed = true, boarded = 0, flicker = 0, x = 0, z = -9;
   const smooth = t => t * t * (3 - 2 * t);
   const within = () => room.inside && x > X0 - 0.1 && x < X1 + 0.1 && z > 0;
+  let landing = false, stalled = 0;            // landing: القاع بيه مكان ينفتح عليه الباب (طبقة السينما)
+  const landed = () => landing && travel === depth;
+  const visiting = () => landed() && room.inside && z <= 0.02 && !!world.shared.cinema?.holds(x, z);
   const body = 0.13 * 1.75;                    // نصف عرض اللاعب بمتر بشري
 
   function pose() {
@@ -508,15 +511,18 @@ export function buildElevator({ THREE, CONFIG, world }) {
     }
     const slide = smooth(doors) * (OPEN1 - OPEN0) / 2;
     for (const { leaf, side, hall } of leaves) {
-      leaf.position.x = side * (hall && travel ? 0 : slide); // باب الطابق يبقى فوق مسدوداً
-      leaf.visible = !hall || travel < 2.2;
+      leaf.position.x = side * (hall && travel && !landed() ? 0 : slide); // باب الطابق ما يتحرك إلا والمقصورة واقفة وياه
+      leaf.position.y = hall && landing && travel > 2.2 ? travel - depth : 0;
+      leaf.visible = !hall || travel < 2.2 || landing && depth - travel < 2.2;
     }
     spill.material.opacity = travel ? 0 : smooth(doors) * 0.34;
     // جدار البئر يصعد من تحت، وبعد أول طابق يلف على نفسه
     const F = E.floorHeight, rise = Math.min(travel, F);
-    shaft.visible = travel > 0;
-    shaft.position.y = rise - F;
-    skins.concrete.uniforms.shift.value.y = -((travel - rise) / F % 1);
+    const lifted = landing ? Math.max(0, TALL + 0.1 - (depth - travel)) : 0; // آخر الجدار: يصعد ويكشف باب القاع
+    shaft.visible = travel > 0 && !landed();
+    shaft.position.y = rise - F + lifted;
+    skins.concrete.uniforms.shift.value.y = -((travel - rise - lifted) / F % 1);
+    if (landing) world.shared.cinema.dip = travel - depth;
     const nearest = Math.round(travel / F);
     number.position.y = travel - nearest * F - shaft.position.y;
     showStencil(nearest);
@@ -530,6 +536,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
     wantDoors = riding = false;
     doors = travel = speed = goal = boarded = pause = 0;
     armed = true;
+    dress(false);
     world.shared.tremor = world.shared.heave = 0;
     sound.music(false);
     sound.motor(0);
@@ -566,22 +573,35 @@ export function buildElevator({ THREE, CONFIG, world }) {
     room.group.updateMatrixWorld(true);
   }
 
+  // باب الطابق يعكس الي قدامه: الغرفة فوق، وممر السينما جوّه
+  const upstairs = { low: outer.low.value.clone(), high: outer.high.value.clone(), core: outer.core.value.clone() };
+  function dress(down) {
+    landing = down;
+    if (!down && world.shared.cinema) world.shared.cinema.dip = -9; // بعيد: ما ينرسم
+    const look = down ? world.shared.cinema.look : null, set = (name, v, dx = 0, dz = 0) => outer[name].value.set(v.x + dx, v.y, v.z + dz);
+    for (const name of ['low', 'high', 'core']) look ? set(name, look[name], look.x, look.z) : set(name, upstairs[name]);
+    if (shots.length) outer.env.value = look ? look.env : shots[0].texture;
+    for (const m of Object.values(skins)) if (m.uniforms.core.value === outer.core.value) m.uniforms.env.value = outer.env.value;
+  }
+
   const annex = {
+    replaces: () => travel > 0,
     holds: (px, pz) => pz > -0.05 && pz < Z1 + 0.1 && px > (pz < 0.2 ? CLOSET0 - 0.05 : X0 - 0.1) && px < (pz < 0.2 ? CLOSET1 + 0.05 : X1 + 0.1),
-    claims: (px, pz) => pz > -1.25 && px > 0.85,
+    claims: (px, pz) => (travel ? pz > 0 && px > X0 - 0.1 && px < X1 + 0.1 : pz > -1.25 && px > 0.85),
     boxes() {
       const list = [
         [0.5, OPEN0, -1, 4, 0, Z0], [OPEN1, 2.9, -1, 4, 0, Z0], [CLOSET0, CLOSET1, TALL, 4, 0, Z0],
         [0.4, X0, -1, 4, 0.2, 2.2], [X1, 2.9, -1, 4, 0.2, 2.2], [0.4, 2.9, -1, 4, Z1, 2.2], [0.4, 2.9, H, 4, 0.2, 2.2],
       ];
-      if (closet < 0.9) list.push([CLOSET0, CLOSET1, -1, 2.05, -0.03, 0.05]);
+      if (z < -4 || x < -3 || x > 6) return []; // بعيد بالممرات
+      if (travel) { /* الخزانة بقت فوق */ } else if (closet < 0.9) list.push([CLOSET0, CLOSET1, -1, 2.05, -0.03, 0.05]);
       else list.push([CLOSET0, CLOSET0 + 0.09, -1, 2, -0.3, 0], [CLOSET1 - 0.09, CLOSET1, -1, 2, -0.3, 0]);
       if (doors < 0.8) list.push([OPEN0, OPEN1, -1, 2.1, 0.09, 0.2]);
-      if (travel) list.push([1, 2.3, -1, 3, 0.05, SHAFT + 0.01]);
+      if (travel && !landed()) list.push([1, 2.3, -1, 3, 0.05, SHAFT + 0.01]);
       return list;
     },
     prepare(visible, viewer) {                 // قبل الرسم مباشرة، بعد ما تستقر الغرفة
-      lift.visible = visible && (closet > 0 || z > 0);
+      lift.visible = visible && (closet > 0 || z > 0) && (!visiting() || x > 0 && x < 3.3 && z > -15.7); // ما ينشاف إلا من أول ممر وأول انعطافة
       cab.value.copy(lift.matrixWorld).invert();
       eye.value.copy(viewer);
     },
@@ -597,7 +617,10 @@ export function buildElevator({ THREE, CONFIG, world }) {
     if (wantCloset && z > -0.3 - body) return; // لا تنسد عليه
     wantCloset = !wantCloset;
     pause = 0;
-    if (wantCloset) sound.slide(E.closet, 700, 0.05);
+    if (wantCloset) {
+      sound.slide(E.closet, 700, 0.05);
+      if (world.shared.cinema) world.shared.cinema.want = true; // القاع يتحمل واللاعب بعده فوق
+    }
   };
   button.onclick = e => { press(); if (e.detail) button.blur(); };
   const onKey = e => { if (e.code === 'KeyE' && !e.repeat) press(); };
@@ -619,6 +642,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
   }
   function detach() {
     if (!room) return;
+    if (!world.shared.cinema) landing = false;
     closet = 0;
     wantCloset = false;
     reset();
@@ -630,7 +654,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
   }
   const toward = (value, want, step) => value + THREE.MathUtils.clamp((want ? 1 : 0) - value, -step, step);
 
-  world.shared.elevator = { get state() { return { closet, doors, travel, speed, riding, armed, x, z, sound: sound.state }; } }; // للفحص
+  world.shared.elevator = { get state() { return { closet, landed: landed(), doors, travel, speed, riding, armed, x, z, sound: sound.state }; } }; // للفحص
 
   return {
     update(dt) {
@@ -640,22 +664,23 @@ export function buildElevator({ THREE, CONFIG, world }) {
       if (!room) attach();
       const { camera } = world;
       [x, z] = room.local(camera.position.x, camera.position.z);
-      const aboard = within(), clear = aboard && z > Z0 + body;
+      if (landing && !world.shared.cinema) reset(); // انطفت طبقة السينما
+      const aboard = within(), away = visiting(), clear = aboard && z > Z0 + body;
       const inDoorway = room.inside && x > CLOSET0 && x < CLOSET1 && z > -body && !clear;
-      if (!aboard && (travel || riding)) reset(); // انتقل اللاعب لمكان ثاني والمصعد ماشي
+      if (!aboard && !away && (travel || riding)) reset(); // انتقل اللاعب لمكان ثاني والمصعد ماشي
       if (!aboard) { sound.music(false); if (z < -body) armed = true; }
 
       const before = [closet, doors, travel, power.value];
       // الأبواب
       const wanted = wantDoors;
       if (riding) wantDoors = false;
-      else if (travel) wantDoors = true;
+      else if (travel) wantDoors = travel === depth && !(away && Math.hypot(x - MID, z) > 3.4); // ينسد وراك، ويرجع ينفتح إذا رجعتله
       else {
         if (wantCloset && closet === 1) pause += dt;
         wantDoors = wantCloset ? closet === 1 && pause > 0.5 : false;
       }
       if (inDoorway && doors > 0) {            // حساس الباب: ينفتح إذا اكو أحد بالنص
-        if (riding && !travel) { riding = false; sound.music(false); }
+        if (riding && (!travel || landed())) { riding = false; sound.music(false); }
         wantDoors = true;
       }
       if (wantDoors !== wanted) {
@@ -668,9 +693,9 @@ export function buildElevator({ THREE, CONFIG, world }) {
       if (!wantCloset && folded === 1 && closet < 1) sound.slide(E.closet, 700, 0.05);
 
       // يركب ← ينتظر لحظة ← ينزل
-      if (!riding && !travel && armed && clear && doors === 1) {
+      if (!riding && (!travel || landed()) && armed && clear && doors === 1) {
         boarded += dt;
-        if (boarded > 0.9) ride(E.floors);
+        if (boarded > 0.9) ride(travel ? 0 : E.floors);
       } else boarded = 0;
       let push = 0;
       if (riding && doors === 0) {
@@ -680,11 +705,18 @@ export function buildElevator({ THREE, CONFIG, world }) {
           if (!speed && left > 1) flicker = 0.5; // المحرك يسحب، فالضوء يرمش
           speed = Math.min(speed + a * dt, E.speed, Math.sqrt(2 * a * left) + 0.02);
           push = dt ? (speed - was) / dt / a * (goal ? 1 : -1) : 0;
+          const below = world.shared.cinema;
+          if (goal && !landing && left < 3) {  // قبل القاع: لازم المكان يكون جاهز، وإذا بعده يتحمل ننتظره
+            if (below?.ready) dress(true);
+            else if (below && !below.failed && (stalled += dt) < 25) { speed = 0; below.want = true; }
+          }
           travel += Math.sign(end - travel) * Math.min(left, speed * dt);
+          if (landing && depth - travel > 3) dress(false);
           if (Math.abs(end - travel) < 0.002) {
             travel = end;
             speed = pause = 0;
             riding = false;
+            stalled = 0;
             armed = false;                     // ما يرجع ينزل وحده إلا إذا طلع اللاعب وركب من جديد
           }
         }
@@ -697,7 +729,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
       sound.motor(run);
 
       const cabin = aboard && z > 0.2;
-      button.hidden = world.controls.enabled || !room.inside || riding || !annex.claims(x, z) || (cabin && !(armed === false || travel));
+      button.hidden = world.controls.enabled || away || !room.inside || riding || !annex.claims(x, z) || (cabin && !(armed === false || travel));
       const label = cabin ? (travel ? 'اصعد' : 'انزل') : wantCloset ? 'سد الخزانة' : 'افتح الخزانة';
       if (button.textContent !== label) button.textContent = label;
 

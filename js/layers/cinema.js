@@ -1,0 +1,403 @@
+import { fetchAsset } from '../assets.js';
+import { createFilm, LOOKS } from '../film.js';
+import { createCinemaSound } from '../sound.js';
+
+/* ---------- طبقة السينما ----------
+   بقاع المصعد ممر سينما واحد ينعطف ست مرات، وكل انعطافة ترجع عشر سنين: من ٢٠١٠ إلى ١٩٦٠، وآخره القاعة.
+   كل ممر ملف مستقل (tools/cinema) ضوؤه مخبوز، يتحمل قبل ما توصله ويرتاح من الذاكرة بعد ما تعبره.
+   الأرقام بمتر بشري وبمحاور الغرفة. الممر الأول يبدي من باب المصعد باتجاه z السالب. */
+const TURNS = [0, 1, -1, -1, 1, 1, -1];         // نفس tools/cinema/halls.js: ١ يمين، -١ يسار
+const STEP = 14, HALF = 1.6, END = -12.4, HALL = 6;
+const START = [1.65, -1.6];                     // مركز أول مربع، قدام باب المصعد
+const PARTS = ['art', 'floor', 'wall', 'ceil', 'posters', 'trim'];
+const UNIT = 1 / 2000;                          // المواضع أعداد صحيحة: نصف ملم
+
+export function buildCinema({ THREE, CONFIG, world }) {
+  const C = CONFIG.cinema, { renderer, camera } = world;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const film = createFilm(THREE, renderer, calm), sound = createCinemaSound(C.sound);
+  const root = new THREE.Group();
+  root.visible = false;
+
+  // اتجاه ومكان كل ممر
+  const halls = [];
+  let heading = 0, [ox, oz] = START;
+  TURNS.forEach((turn, i) => {
+    heading -= turn * Math.PI / 2;
+    if (i) { ox -= Math.round(Math.sin(heading + turn * Math.PI / 2)) * STEP; oz -= Math.round(Math.cos(heading + turn * Math.PI / 2)) * STEP; }
+    const c = Math.round(Math.cos(heading)), s = Math.round(Math.sin(heading)), x = ox, z = oz;
+    halls.push({
+      i, x, z, heading, state: 'none', group: null,
+      into: (px, pz) => [(px - x) * c - (pz - z) * s, (px - x) * s + (pz - z) * c], // من الغرفة إلى محاور الممر
+      out: (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c],
+    });
+  });
+
+  // ================= الخامة =================
+  /* لون مخبوز لكل رأس، وانعكاس من صورة مكعبة للممر نفسه. الشفافية بلون الرأس = اللمعة:
+     فوق ٠٫٧ معدن، وتحتها دهان أو بلاط. النتيجة تنكتب بصيغة العرض مباشرة حتى تمر بمؤثر الصورة بلا ضياع. */
+  const flicker = { value: 1 }, raw = { value: 0 };
+  const skin = (map, place) => new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, flicker, raw, ...place },
+    vertexShader: `
+      attribute vec4 paint; attribute vec4 facing; uniform mat4 stage;
+      varying vec2 vUv; varying vec4 vC; varying vec3 vP, vN; varying float vB;
+      void main() {
+        vUv = uv; vC = paint; vB = facing.w; mat4 m = stage * modelMatrix;
+        vP = (m * vec4(position, 1.)).xyz; vN = mat3(m) * facing.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D map; uniform samplerCube env; uniform vec3 eye, low, high, core; uniform float flicker, raw, ready;
+      varying vec2 vUv; varying vec4 vC; varying vec3 vP, vN; varying float vB;
+      void main() {
+        vec3 light = vC.rgb * vC.rgb * 2.0, c = texture2D(map, vUv).rgb * light;
+        c *= vB > .2 ? mix(1., flicker, vB > .45 ? .12 : .8) : 1.;
+        float a = vC.a * ready;
+        if (a > .01) {
+          vec3 look = normalize(vP - eye), n = normalize(vN), r = reflect(look, n);
+          vec3 far = max((high - vP) / r, (low - vP) / r);
+          vec3 hit = vP + r * max(0., min(min(far.x, far.y), far.z)) - core;
+          float metal = smoothstep(.6, .8, a), base = mix(.03 + a * .16, a, metal);
+          float f = base + (1. - base) * pow(1. - clamp(-dot(look, n), 0., 1.), 5.) * mix(min(1., a * 1.6), 1., metal);
+          vec3 tone = c / max(max(c.r, c.g), max(c.b, .02));
+          c = mix(c, textureLod(env, hit, (1. - a) * 4.2).rgb * mix(vec3(1.), tone, metal), f);
+        }
+        vec3 shown = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));
+        gl_FragColor = vec4(raw > .5 ? c : shown, 1.);
+      }`,
+  });
+
+  // ================= التحميل =================
+  let disposed = false, busy = false;
+  async function load(hall) {
+    hall.state = 'loading';
+    try {
+      const [data, ...images] = await Promise.all([fetchAsset(`cinema/${hall.i}.json`), ...PARTS.map(p => fetchAsset(`cinema/${hall.i}-${p}.jpg`))]);
+      if (disposed) return;
+      raise(hall, data, images);
+      hall.state = 'ready';
+      world.invalidate();
+    } catch (error) {
+      hall.state = 'failed';
+      hall.retry = performance.now() + 4000;    // شبكة الموبايل تقطع: نجرب بعد شوية
+      console.warn(`ممر السينما ${hall.i} ما تحمل`, error);
+    }
+  }
+  function raise(hall, data, images) {
+    const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)).buffer, n = data.vertices;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Int16Array(bin, 0, n * 4), 4));
+    geometry.setAttribute('facing', new THREE.BufferAttribute(new Int8Array(bin, n * 8, n * 4), 4, true));
+    geometry.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(bin, n * 12, n * 4), 4, true));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, n * 16, n * 2), 2));
+    const index = new Uint32Array(bin, n * 24);
+    const local = data.solids, hallBox = hall.i === HALL ? [-HALF, HALF, -HALF, HALF] : [-HALF, HALF, END, HALF];
+    hall.place = {
+      env: { value: null }, eye: { value: new THREE.Vector3() }, ready: { value: 0 }, stage: { value: new THREE.Matrix4() },
+      low: { value: new THREE.Vector3(hallBox[0], 0, hallBox[2]) }, high: { value: new THREE.Vector3(hallBox[1], data.height, hallBox[3]) },
+      core: { value: new THREE.Vector3(0, 1.45, (hallBox[2] + hallBox[3]) / 2) },
+    };
+    hall.maps = images.map((image, k) => {
+      const map = new THREE.Texture(image);
+      Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: k === 4 || k === 1 ? 4 : 2, needsUpdate: true });
+      if (k && k !== 4) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      return map;
+    });
+    hall.skins = hall.maps.map(map => skin(map, hall.place));
+    hall.group = new THREE.Group();
+    hall.group.position.set(hall.x, 0, hall.z);
+    hall.group.rotation.y = hall.heading;
+    hall.geometries = [];
+    hall.doors = [];
+    let start = 0;
+    data.groups.forEach((count, k) => {
+      if (!count) return;
+      const part = new THREE.BufferGeometry(), piece = index.subarray(start, start + count);
+      for (const name of ['position', 'facing', 'paint', 'uv']) part.setAttribute(name, geometry.attributes[name]);
+      part.setIndex(new THREE.BufferAttribute(piece, 1));
+      start += count;
+      const mesh = new THREE.Mesh(part, hall.skins[k > 5 ? 0 : k]);
+      mesh.scale.setScalar(UNIT);
+      mesh.frustumCulled = false;               // الممر كله ينرسم أو ينخفي سوا
+      hall.geometries.push(part);
+      if (k > 5) {                              // دفة باب القاعة: تدور حول مفصلها
+        const pivot = new THREE.Group(), [hx, hz] = data.hinges[k - 6];
+        pivot.position.set(hx, 0, hz);
+        mesh.position.set(-hx, 0, -hz);
+        pivot.add(mesh);
+        hall.group.add(pivot);
+        hall.doors.push(pivot);
+      } else hall.group.add(mesh);
+    });
+    hall.solids = local.map(([x0, x1, y0, y1, z0, z1]) => { // المحاور كلها أرباع دورة، فالصندوق يبقى محاذي
+      const [ax, az] = hall.out(x0, z0), [bx, bz] = hall.out(x1, z1);
+      return [Math.min(ax, bx), Math.max(ax, bx), y0 <= 0 ? -1 : y0, y1, Math.min(az, bz), Math.max(az, bz)];
+    });
+    if (hall.i === HALL) equip(hall, data);
+    root.add(hall.group);
+    hall.group.visible = false;
+  }
+  function release(hall) {                      // الصور ترجع لكرت الشاشة وحدها إذا انرسم الممر مرة ثانية
+    if (!hall.warm) return;
+    hall.warm = false;
+    hall.maps.forEach(map => map.dispose());
+    hall.geometries.forEach(g => g.dispose());
+  }
+  function raze(hall) {                         // بعيد بأكثر من ممرين: ينشال كله، ويرجع يتحمل من المحفوظ إذا رجعنا
+    hall.warm = true;
+    release(hall);
+    hall.maps.forEach(map => map.image.close?.());
+    hall.skins.forEach(m => m.dispose());
+    hall.shot?.dispose();
+    if (hall.i === HALL) { show.dispose(); show = null; }
+    hall.group.removeFromParent();
+    Object.assign(hall, { state: 'none', group: null, solids: null, place: null, maps: null, skins: null, geometries: null, shot: null });
+  }
+  function mirror(hall) {                       // الممر يلقط صورة لنفسه مرة وحدة، ومنها كل انعكاساته
+    const room = world.shared.room, shot = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const seen = new Map(), angle = room.group.rotation.y, was = root.visible;
+    for (const child of [...room.group.children, ...root.children]) if (child !== root && child !== hall.group) { seen.set(child, child.visible); child.visible = false; }
+    root.visible = hall.group.visible = true;
+    room.group.rotation.y = -hall.heading;      // محاور الممر تنطبق على محاور العالم أثناء اللقطة
+    room.group.updateMatrixWorld(true);
+    raw.value = 1;
+    const eye = new THREE.CubeCamera(0.005, 12, shot);
+    eye.position.copy(hall.place.core.value).applyMatrix4(hall.group.matrixWorld);
+    eye.updateMatrixWorld(true);
+    eye.update(renderer, room.scene);
+    raw.value = 0;
+    room.group.rotation.y = angle;
+    room.group.updateMatrixWorld(true);
+    root.visible = was;
+    seen.forEach((v, child) => { child.visible = v; });
+    hall.shot = shot;
+    hall.warm = true;
+    hall.place.env.value = shot.texture;
+    hall.place.ready.value = 1;
+  }
+
+  // ================= القاعة =================
+  /* على الشاشة: عد تنازلي مثل بداية البكرات، وبعده القمر والباب الأبيض نفسه، حي، من عدسة ما ندري منو ماسكها */
+  let show = null;
+  function equip(hall, data) {
+    const [sx, sy, sz, w, h] = data.screen, [px, py, pz] = data.projector;
+    const picture = new THREE.WebGLRenderTarget(768, 326, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    const paper = Object.assign(document.createElement('canvas'), { width: 768, height: 326 }), leader = new THREE.CanvasTexture(paper);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
+      uniforms: { shot: { value: leader }, moon: { value: 0 }, time: { value: 0 }, flash: { value: 1 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        uniform sampler2D shot; uniform float moon, time, flash; varying vec2 vUv;
+        float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        void main() {
+          float f = floor(time * 18.); vec2 uv = vUv + .0016 * (vec2(hash(vec2(f, 1.)), hash(vec2(f, 2.))) - .5);
+          vec3 c = texture2D(shot, uv).rgb;
+          if (moon > .5) { c = pow(max(c, 0.) * .5, vec3(1. / 2.2)); float y = dot(c, vec3(.3, .59, .11)); c = mix(vec3(y), c, .35) * vec3(1.06, 1., .88) * 1.12 + .02; }
+          c += (hash(floor(vUv * vec2(520., 220.)) + f * 7.) - .5) * .13; c *= flash * (.94 + .08 * hash(vec2(f, 5.)));
+          float x = hash(vec2(floor(f / 5.), 8.)); c += .12 * (1. - smoothstep(.0006, .0018, abs(vUv.x - x)));
+          vec2 q = abs(vUv - .5) * 2.; c *= 1. - .35 * smoothstep(.5, 1.4, length(q));
+          gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
+        }`,
+    }));
+    screen.position.set(sx, sy, sz);
+    // حزمة الضوء: صفائح رقيقة من العدسة إلى الشاشة، والغبار يسبح بيها
+    const p = [], u = [], sheets = 7;
+    for (let i = 0; i < sheets; i++) for (const flat of [0, 1]) {
+      const t = i / (sheets - 1) - 0.5, a = flat ? [-w / 2, t * h] : [t * w, -h / 2], b = flat ? [w / 2, t * h] : [t * w, h / 2];
+      p.push(px, py, pz, sx + a[0], sy + a[1], sz, sx + b[0], sy + b[1], sz);
+      u.push(0.5, 0, 0, 1, 1, 1);
+    }
+    const fan = new THREE.BufferGeometry();
+    fan.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    fan.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+    const beam = new THREE.Mesh(fan, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { time: { value: 0 }, flash: screen.material.uniforms.flash },
+      vertexShader: 'varying vec2 vUv; varying vec3 vP; void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        uniform float time, flash; varying vec2 vUv; varying vec3 vP;
+        void main() {
+          float haze = .5 + .25 * sin(vP.x * 3. + time * .5 + sin(vP.z * 1.3)) + .25 * sin(vP.z * 2.1 - time * .35 + vP.y * 4.);
+          gl_FragColor = vec4(vec3(.80, .86, 1.) * flash, (.008 + .05 * exp(-vUv.y * 3.2)) * haze * smoothstep(0., .02, vUv.y));
+        }`,
+    }));
+    hall.group.add(screen, beam);
+    const lens = new THREE.PerspectiveCamera(26, w / h, 0.05, 300), pen = paper.getContext('2d');
+    let clock = 0, drawn = '', since = 1;
+    show = {
+      swing: 0, clock: () => clock, screen,
+      begin() { clock = 0; },
+      play(dt, time, watching) {
+        clock += dt;
+        const lead = 5.4, turn = 64, t = clock % turn, counting = t < lead, U = screen.material.uniforms;
+        U.time.value = beam.material.uniforms.time.value = calm ? 0 : time;
+        U.flash.value = counting ? 1 : Math.min(1, (t - lead) / 1.2) * Math.min(1, (turn - t) / 1.5);
+        U.moon.value = counting ? 0 : 1;
+        U.shot.value = counting ? leader : picture.texture;
+        if (counting) {
+          const n = Math.max(1, 5 - Math.floor(t)), key = calm ? `${n}` : `${n}${Math.floor(t * 18)}`;
+          if (key !== drawn) { drawn = key; count(pen, n, calm ? 0.5 : t % 1); leader.needsUpdate = true; }
+          return;
+        }
+        since += dt;
+        if (!watching || since < 1 / 18) return;  // الفيلم ١٨ صورة بالثانية، فما نرسم القمر أكثر
+        since = 0;
+        const s = (t - lead) / (turn - lead), reach = 4.6 - 3 * s * s * (3 - 2 * s);
+        lens.position.set(0.55 * reach * 0.42, 0.5 - 0.12 * s, reach);
+        lens.lookAt(0, 0.33, 0);
+        const { shared } = world, target = renderer.getRenderTarget(), hole = shared.room.shut?.(true);
+        renderer.setRenderTarget(picture);
+        renderer.clear();
+        renderer.render(world.scene, lens);
+        renderer.setRenderTarget(target);
+        shared.room.shut?.(hole);
+      },
+      dispose() { picture.dispose(); leader.dispose(); for (const o of [screen, beam]) { o.geometry.dispose(); o.material.dispose(); } },
+    };
+  }
+  function count(g, n, t) {
+    const [w, h] = [768, 326], x = w / 2, y = h / 2;
+    g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#8f8878'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 500, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2); g.fill();
+    g.strokeStyle = '#201d18'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+    g.strokeStyle = '#f4efe2'; g.lineWidth = 6;
+    for (const r of [118, 136]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
+    g.fillStyle = '#15130f'; g.font = '700 190px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y + 10);
+  }
+
+  // ================= الحالة =================
+  let at = -1, x = 0, z = 9, dip = -9;
+  const lift = () => world.shared.elevator?.state;
+  const inHall = (hall, px, pz) => {            // أي ممر تنتمي له النقطة. المربع ملك الممر الي يبدي منه
+    const [lx, lz] = hall.into(px, pz);
+    return hall.i === HALL ? lz <= HALF + 0.1 && lz > -16.4 && Math.abs(lx) < (lz < -1.8 ? 5.6 : HALF + 0.1) : Math.abs(lx) < HALF + 0.1 && lz <= HALF + 0.1 && lz > END - 0.05;
+  };
+  const find = (px, pz) => {
+    if (at >= 0) for (const i of [at, at + 1, at - 1]) if (halls[i] && inHall(halls[i], px, pz)) return i;
+    return halls.findIndex(hall => inHall(hall, px, pz));
+  };
+  const open = () => { const s = lift(); return !!s?.landed && (at >= 0 || s.doors > 0); }; // بلا مصعد ما اكو سينما
+  const visiting = (px, pz) => open() && pz <= 0.02 && find(px, pz) >= 0;
+
+  const annex = {
+    holds: visiting,
+    claims: visiting,
+    boxes() {
+      if (at < 0 && !lift()?.travel) return [];
+      const list = [], reach = 1.5;
+      for (const i of [at, at + 1, at - 1]) for (const b of halls[i]?.solids ?? []) if (x > b[0] - reach && x < b[1] + reach && z > b[4] - reach && z < b[5] + reach) list.push(b);
+      if (at === HALL && show && show.swing < 0.75) { const [ax, az] = halls[HALL].out(-0.86, -1.76), [bx, bz] = halls[HALL].out(0.86, -1.66); list.push([Math.min(ax, bx), Math.max(ax, bx), -1, 2.2, Math.min(az, bz), Math.max(az, bz)]); }
+      for (const k of [at - 1, at]) {           // بوابة ممر بعده يتحمل: خط ما ينعبر، أحسن من فراغ
+        const next = halls[k === at ? k + 1 : k];
+        if (k < 0 || !next || next.state === 'ready') continue;
+        const [ax, az] = halls[k].out(-HALF, END - 0.05), [bx, bz] = halls[k].out(HALF, END + 0.05);
+        list.push([Math.min(ax, bx), Math.max(ax, bx), -1, 4, Math.min(az, bz), Math.max(az, bz)]);
+      }
+      return list;
+    },
+    prepare(visible, viewer) {
+      root.visible = visible && (at >= 0 || dip > -2.2 && !!lift()?.travel);
+      if (!root.visible) return;
+      root.position.y = at >= 0 ? 0 : dip;
+      const here = Math.max(at, 0);
+      for (const hall of halls) {
+        if (!hall.group) continue;
+        const near = Math.abs(hall.i - here) <= 1;
+        hall.group.visible = near;
+        if (!near) { release(hall); continue; }
+        hall.warm = true;
+        const [lx, lz] = hall.into(viewer.x, viewer.z);
+        hall.place.eye.value.set(lx, viewer.y, lz);
+        root.updateMatrixWorld(true);
+        hall.place.stage.value.copy(hall.group.matrixWorld).invert();
+      }
+    },
+  };
+
+  let room = null;
+  world.shared.cinema = {                       // يستعملها المصعد: يعرف إذا القاع جاهز، ومتى يطلع مكانه
+    get ready() { return halls[0].state === 'ready' && halls[0].place.ready.value === 1; },
+    get failed() { return halls[0].state === 'failed'; },
+    want: false,                                // المصعد يطلب التحميل أول ما تنفتح الخزانة
+    set dip(value) { dip = value; },
+    holds: visiting,
+    get look() { const p = halls[0].place; return p && { env: p.env.value, low: p.low.value, high: p.high.value, core: p.core.value, x: START[0], z: START[1] }; },
+    get state() { return { at, x, z, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, film: film.active, sound: sound.state }; }, // للفحص
+  };
+  function detach() {
+    if (!room) return;
+    room.annexes.delete(annex);
+    root.removeFromParent();
+    room = null;
+    if (at >= 0) { at = -1; tell(false); }
+  }
+  function tell(sudden) {                       // تبدل العقد: الصورة والشاشة والصوت يتبدلن سوا
+    film.set(at < 0 ? null : at, sudden && at >= 0);
+    world.shared.film = film;
+    world.shared.age = at < 0 ? null : { index: Math.min(at, 5), year: LOOKS[Math.min(at, 5)].year };
+    sound.enter(at, sudden);
+  }
+
+  const unlock = () => sound.unlock();
+  addEventListener('pointerdown', unlock);
+  addEventListener('keydown', unlock);
+
+  return {
+    update(dt, time) {
+      const current = world.shared.room;
+      if (room !== current) detach();
+      if (!current?.ready) return false;
+      if (!room) { room = current; room.group.add(root); room.annexes.add(annex); }
+      [x, z] = room.local(camera.position.x, camera.position.z);
+
+      // التحميل: وحدة وحدة، الأقرب أول
+      const wanted = at >= 0 ? [at, at + 1, at - 1, at + 2] : world.shared.cinema.want ? [0, 1] : [];
+      if (!busy) for (const i of wanted) {
+        const hall = halls[i];
+        if (!hall || hall.state === 'ready' || hall.state === 'loading' || hall.state === 'failed' && performance.now() < hall.retry) continue;
+        busy = true;
+        load(hall).finally(() => { busy = false; });
+        break;
+      }
+      let dark = null;
+      if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > 2) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
+      for (const hall of halls) if (hall.state === 'ready' && !hall.place.ready.value) dark ??= hall;
+      if (dark) mirror(dark);
+
+      const was = at, now = room.inside && open() && z <= 0.02 ? find(x, z) : -1;
+      if (now !== at) { at = now; tell(was >= 0); if (at === HALL && was >= 0 && show) show.begin(); }
+      film.update(dt, time);
+      if (at < 0) return dark ? 'view' : false;
+
+      const beat = Math.sin(time * 1.7) + Math.sin(time * 4.3) + Math.sin(time * 9.1); // نيون تعبان: يرمش مرات
+      flicker.value = calm ? 1 : beat > 1.9 ? 0.35 + 0.5 * Math.abs(Math.sin(time * 47)) : 0.97 + 0.03 * Math.sin(time * 71);
+      const [lx, lz] = halls[at].into(x, z);
+      sound.move(lx, lz);
+      let result = film.moving || (at === HALL ? 'ambient' : false);
+      if (at >= HALL - 1 && show) {
+        const [hx, hz] = halls[HALL].into(x, z), want = at === HALL && Math.abs(hz + 1.7) < 1.45 && Math.abs(hx) < 1.3 ? 1 : 0, before = show.swing;
+        show.swing = THREE.MathUtils.clamp(show.swing + (want ? dt / 0.9 : -dt / 1.6), 0, 1);
+        if (before !== show.swing) {
+          if (!before) sound.creak();
+          const a = show.swing * show.swing * (3 - 2 * show.swing) * 1.5;
+          halls[HALL].doors.forEach((door, k) => { door.rotation.y = k ? -a : a; });
+          result = 'view';
+        }
+        if (at === HALL) show.play(dt, time, hz < 0 || show.swing > 0);
+      }
+      return result;
+    },
+    dispose() {
+      disposed = true;
+      detach();
+      world.shared.cinema = world.shared.film = world.shared.age = null;
+      removeEventListener('pointerdown', unlock);
+      removeEventListener('keydown', unlock);
+      for (const hall of halls) if (hall.group) raze(hall);
+      film.dispose();
+      sound.dispose();
+    },
+  };
+}

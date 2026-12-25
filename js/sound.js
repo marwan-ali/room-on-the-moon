@@ -124,3 +124,93 @@ export function createElevatorSound(volume) {
     },
   };
 }
+
+/* ---------- أصوات السينما ----------
+   كلها تتولد: فيلم مكتوم وراء أبواب القاعات، وهمهمة كل عقد (تكييف، نيون، شريط، بكرة). */
+const AIR = [                                  // هواء، نيون، شريط، بكرة (٠ إلى ١)
+  [0.5, 0, 0, 0], [0.55, 0, 0, 0], [0.45, 0.5, 0.15, 0], [0.4, 1, 0.6, 0], [0.4, 0, 0.2, 0.35], [0.35, 0, 0.1, 0.6], [0.2, 0, 0, 1],
+];
+export function createCinemaSound(volume) {
+  let ctx, master, noise, films, timer, lanes = [], era = -1, near = 0, disposed = false;
+  const hush = () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); };
+  document.addEventListener('visibilitychange', hush);
+  const gain = (value, to) => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
+  const filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+  const loop = to => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(to); s.start(0, Math.random() * 2); return s; };
+  const wave = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+
+  function unlock() {
+    if (disposed) return;
+    if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return;
+    ctx = new Context();
+    master = gain(volume, ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const air = gain(0, master), neon = gain(0, master), tape = gain(0, master), reel = gain(0, master);
+    loop(filter('lowpass', 240, 0.4, gain(0.16, air)));
+    for (const [f, g] of [[120, 0.02], [240, 0.011], [361, 0.007]]) wave('sawtooth', f, filter('lowpass', 1400, 0.5, gain(g, neon)));
+    loop(filter('highpass', 5200, 0.5, gain(0.018, tape)));
+    // بكرة العرض: طقطقة ٢٤ مرة بالثانية
+    const teeth = gain(0, filter('bandpass', 2100, 0.9, gain(0.16, reel)));
+    loop(teeth);
+    wave('sawtooth', 24, gain(0.32, teeth.gain));
+    loop(filter('lowpass', 420, 0.5, gain(0.1, reel)));
+    lanes = [air, neon, tape, reel];
+    films = gain(0, filter('lowpass', 210, 0.6, master)); // جدار بينك وبين الفيلم
+    timer = setInterval(scene, 2600);
+    enter(era, false);
+  }
+  function scene() {                           // لقطة من فيلم ما نشوفه: وتر طويل، أو ضربات، أو حچي مكتوم
+    if (!ctx || era < 0 || document.hidden || ctx.state !== 'running') return;
+    const now = ctx.currentTime + 0.05, dice = Math.random();
+    if (dice < 0.45) {
+      const root = [55, 61.7, 65.4, 73.4, 82.4][Math.floor(Math.random() * 5)];
+      for (const k of [1, 1.5, 2, 2.4]) {
+        const o = ctx.createOscillator(), g = gain(0, films);
+        o.type = 'sawtooth'; o.frequency.value = root * k * (1 + Math.random() * 0.006);
+        g.gain.linearRampToValueAtTime(0.13, now + 1.3); g.gain.linearRampToValueAtTime(0, now + 3.6);
+        o.connect(g); o.start(now); o.stop(now + 3.7);
+      }
+    } else if (dice < 0.7) {
+      for (let i = 0; i < 2 + Math.random() * 4; i++) thump(now + i * 0.42, 62, 0.9);
+    } else {
+      const s = ctx.createBufferSource(), band = filter('bandpass', 190, 2.5, gain(1, films)), g = gain(0, band);
+      s.buffer = noise; s.loop = true; s.connect(g);
+      for (let t = 0; t < 2.2; t += 0.13 + Math.random() * 0.14) { g.gain.linearRampToValueAtTime(Math.random() < 0.75 ? 0.5 + Math.random() * 0.5 : 0, now + t + 0.05); g.gain.linearRampToValueAtTime(0.06, now + t + 0.12); }
+      g.gain.linearRampToValueAtTime(0, now + 2.5); s.start(now); s.stop(now + 2.6);
+    }
+  }
+  function thump(when, f, loud, to = films) {
+    const o = ctx.createOscillator(), g = gain(0, to);
+    o.frequency.setValueAtTime(f, when); o.frequency.exponentialRampToValueAtTime(f * 0.45, when + 0.3);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(loud, when + 0.012); g.gain.exponentialRampToValueAtTime(1e-4, when + 0.6);
+    o.connect(g); o.start(when); o.stop(when + 0.65);
+  }
+  function enter(index, sudden) {
+    era = index;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    lanes.forEach((lane, k) => lane.gain.setTargetAtTime(era < 0 ? 0 : AIR[era][k], now, 0.25));
+    level();
+    if (!sudden || era < 0) return;            // القطع: شريط ينشد، أو فيلم ينقطع
+    const s = ctx.createBufferSource(), film = era > 3, band = filter('bandpass', film ? 900 : 3200, 0.7, gain(0.5, master)), g = gain(0.5, band);
+    s.buffer = noise; s.connect(g);
+    band.frequency.exponentialRampToValueAtTime(film ? 160 : 500, now + 0.4);
+    g.gain.exponentialRampToValueAtTime(1e-3, now + 0.42); s.start(now); s.stop(now + 0.45);
+    if (film) for (let i = 0; i < 6; i++) thump(now + i * 0.045, 190, 0.2, master);
+  }
+  function level() { if (ctx) films.gain.setTargetAtTime(era < 0 ? 0 : era === 6 ? 0.5 : 0.3 + near * 0.75, ctx.currentTime, 0.2); }
+  return {
+    unlock, enter,
+    move(x, z) {                               // قرب باب قاعة الصوت يعلى
+      const d = Math.min(Math.hypot(x + 1.6, z + 4.85), Math.hypot(x - 1.6, z + 9.05)), now = Math.max(0, 1 - d / 3.2);
+      if (Math.abs(now - near) > 0.04) { near = now; level(); }
+    },
+    creak() { if (ctx) { const now = ctx.currentTime; thump(now, 120, 0.35, master); const s = ctx.createBufferSource(), g = gain(0.1, filter('bandpass', 480, 1.2, master)); s.buffer = noise; s.connect(g); g.gain.linearRampToValueAtTime(0, now + 0.8); s.start(now); s.stop(now + 0.85); } },
+    get state() { return { context: ctx?.state, era, films: films?.gain.value }; },
+    dispose() { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
+  };
+}

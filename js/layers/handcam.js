@@ -24,13 +24,14 @@ export function buildHandcam({ THREE, CONFIG, world }) {
   pen.putImageData(pixels, 0, 0);
   finder.querySelector('.grain').style.backgroundImage = `url(${noise.toDataURL()})`;
 
+  let age = null;                              // عقد المكان الي احنا بيه، من طبقة السينما
   const begin = new Date(...C.start).getTime(), started = performance.now();
   const two = n => String(Math.floor(n)).padStart(2, '0');
   const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   function tick() {
     const seconds = (performance.now() - started) / 1000, now = new Date(begin + seconds * 1000), h = now.getHours();
     counter.textContent = `${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}`;
-    date.textContent = `${months[now.getMonth()]} ${now.getDate()} ${now.getFullYear()}  ${h < 12 ? 'AM' : 'PM'} ${h % 12 || 12}:${two(now.getMinutes())}`;
+    date.textContent = `${months[now.getMonth()]} ${now.getDate()} ${age ? age.year : now.getFullYear()}  ${h < 12 ? 'AM' : 'PM'} ${h % 12 || 12}:${two(now.getMinutes())}`;
   }
   tick();
   const timer = setInterval(tick, 500);
@@ -100,6 +101,12 @@ export function buildHandcam({ THREE, CONFIG, world }) {
     update(dt) {
       const off = world.controls.enabled;      // كاميرا الدوران من فوق: بلا شاشة تصوير ولا زوم
       finder.hidden = rocker.hidden = off;
+      const next = world.shared.age ?? null;
+      if (next?.index !== age?.index) {        // كل عقد إله كاميرته: شاشتها تتبدل وياه
+        age = next;
+        age ? finder.dataset.age = age.index : delete finder.dataset.age;
+        tick();
+      }
       if (off) {
         if (level) { level = motor = 0; wanted = null; show(); return 'view'; }
         return false;

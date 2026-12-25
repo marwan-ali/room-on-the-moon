@@ -271,7 +271,9 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     const away = inside && holder(local.x, local.z); // داخل الملحق ما ينشاف باب القمر
     for (const annex of annexes) annex.prepare(inside, local.clone());
     const rect = open > 0 && !away ? portalRect() : null;
+    const film = inside && world.shared.film?.active ? world.shared.film : null; // كاميرا زمن ثاني
     renderer.autoClear = false;
+    film?.open();
     renderer.clear();
     if (rect) {
       const [x0, x1, y0, y1] = rect;
@@ -285,6 +287,7 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       renderer.render(maskScene, camera);
     }
     renderer.render(near, camera);
+    film?.close();
     renderer.autoClear = true;
   }
 
@@ -300,6 +303,7 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     scene: roomScene, group: room, contents, panels, annexes, scale: s,
     get ready() { return ready; },
     get inside() { return inside; },
+    shut(on) { const was = closedSlab.visible; closedSlab.visible = on; return was; }, // يبين الباب مسدود للقطة وحدة
     local: (x, z) => [x * side / s, z * side / s], // من العالم إلى مقياس الغرفة
   };
 
@@ -332,7 +336,11 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       return {
         gravity: CONFIG.worlds.white.gravity,  // جوّه الغرفة جاذبية الأرض
         floor: () => D.sill,
-        boxes: [...furniture, ...(annexes.size ? [...annexes].flatMap(a => a.boxes()) : [closet])].map(b => place(...b)).concat(frameBoxes()),
+        get boxes() {                          // تنحسب إذا انطلبت بس: الجاذبية والأرض يسألن أكثر من التصادم
+          const parts = [...annexes], gone = parts.some(a => a.replaces?.()); // المصعد نزل: الغرفة مو هنا
+          const own = gone ? [] : [...furniture, ...(parts.length ? [] : [closet])];
+          return [...own, ...parts.flatMap(a => a.boxes())].map(b => place(...b)).concat(gone ? [] : frameBoxes());
+        },
       };
     },
     dispose() {

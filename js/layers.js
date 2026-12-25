@@ -2,6 +2,7 @@ import { buildWhite } from './layers/white.js';
 import { loadMoon, buildMoon } from './layers/moon.js';
 import { buildDoor } from './layers/door.js';
 import { buildElevator } from './layers/elevator.js';
+import { buildCinema } from './layers/cinema.js';
 import { buildHandcam } from './layers/handcam.js';
 import { buildPlayer } from './layers/player.js';
 
@@ -32,6 +33,9 @@ import { buildPlayer } from './layers/player.js';
      room            // الغرفة. طبقة تضيف إلى room.annexes ملحقاً وراء الخزانة:
                      // { holds(x,z), claims(x,z), boxes(), prepare(visible, eye) } وكله بمقياس الغرفة
      tremor, heave   // رجفة المكان ودفعته، وكاميرا اليد تحس بيها
+     cinema          // قاع المصعد: { ready, failed, want, dip, holds(x,z), look }. المصعد يطلبه ويطلعه
+     film            // مؤثر الصورة: { active, open(), close() }. طبقة الباب ترسم من خلاله
+     age             // عقد المكان الحالي { index, year }، وشاشة الكاميرا تتغير وياه. null = زمن القصة
    الزر والتشغيل والإطفاء وتنظيف الذاكرة تصير تلقائياً.
    ============================================================ */
 export const LAYERS = [
@@ -51,6 +55,10 @@ export const LAYERS = [
   {
     id: 'elevator', label: 'المصعد',             // وراء باب الخزانة. إطفاؤه يرجعها خزانة مسدودة
     build: buildElevator,
+  },
+  {
+    id: 'cinema', label: 'السينما',            // قاع المصعد. إطفاؤها يرجع القاع جدار خرسانة
+    build: buildCinema,
   },
   {
     id: 'handcam', label: 'الكاميرا',           // إطفاؤها يرجع نظراً ثابتاً بلا اهتزاز
