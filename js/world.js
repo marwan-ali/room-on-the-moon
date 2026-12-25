@@ -42,6 +42,9 @@ export function createWorld(THREE, OrbitControls) {
 
   // سجل الطبقات
   const active = new Map();
+  const asleep = new Set();                    // طبقات واقفة: موجودة بالذاكرة بس ما تتحدث ولا تنرسم
+  let live = [];                               // الصاحيات بس. تنحسب إذا تغير شي، لأنها تنقرا مرات هواية بكل إطار
+  const refresh = () => { live = [...active].filter(([id]) => !asleep.has(id)).map(([, layer]) => layer); };
   const defs = new Map();
   const material = (options = {}) => new THREE.MeshLambertMaterial({ color: CONFIG.color, shadowSide: THREE.FrontSide, ...options });
 
@@ -64,7 +67,7 @@ export function createWorld(THREE, OrbitControls) {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     if (controls.enabled && !touched) fitCamera();
-    for (const { hooks } of active.values()) hooks.resize?.();
+    for (const { hooks } of live) hooks.resize?.();
     invalidate();
   }
   addEventListener('resize', resize);
@@ -83,7 +86,7 @@ export function createWorld(THREE, OrbitControls) {
     const nowFocused = still > Q.stillAfter;
     if (nowFocused !== focused) {
       focused = nowFocused;
-      for (const { hooks } of active.values()) hooks.focus?.(focused);
+      for (const { hooks } of live) hooks.focus?.(focused);
     }
     if (focused) { frames = elapsed = 0; setRatio(sharp); return; }
     setRatio(moving);
@@ -120,16 +123,16 @@ export function createWorld(THREE, OrbitControls) {
       invalidate();
     },
     enclosure() {                              // المكان المغلق الذي بداخله اللاعب، إن وجد
-      for (const { hooks } of active.values()) { const e = hooks.enclosure?.(); if (e) return e; }
+      for (const { hooks } of live) { const e = hooks.enclosure?.(); if (e) return e; }
       return null;
     },
     rig() {
-      for (const { hooks } of active.values()) if (hooks.rig) return hooks.rig;
+      for (const { hooks } of live) if (hooks.rig) return hooks.rig;
       return null;
     },
     tap(x, y) {                                // لمسة على الصورة (من -١ إلى ١): أول طبقة إلها شي بهالمكان تاخذها
       ray.setFromCamera(new THREE.Vector2(x, y), camera);
-      for (const { hooks } of active.values()) if (hooks.tap?.(ray)) return true;
+      for (const { hooks } of live) if (hooks.tap?.(ray)) return true;
       return false;
     },
     currentGravity: () => world.enclosure()?.gravity ?? world.gravity,
@@ -137,13 +140,13 @@ export function createWorld(THREE, OrbitControls) {
       const enclosed = world.enclosure();
       if (enclosed) return enclosed.floor(x, z);
       let y = -Infinity;
-      for (const { hooks } of active.values()) if (hooks.floor) y = Math.max(y, hooks.floor(x, z));
+      for (const { hooks } of live) if (hooks.floor) y = Math.max(y, hooks.floor(x, z));
       return y;
     },
     bounds() {
       if (world.enclosure()) return Infinity;
       let limit = Infinity;
-      for (const { hooks } of active.values()) limit = Math.min(limit, hooks.bounds ?? Infinity);
+      for (const { hooks } of live) limit = Math.min(limit, hooks.bounds ?? Infinity);
       return limit;
     },
     register(def) {
@@ -164,7 +167,7 @@ export function createWorld(THREE, OrbitControls) {
       const enclosed = world.enclosure();
       if (enclosed) return enclosed.boxes;
       const boxes = [];
-      for (const { hooks } of active.values())
+      for (const { hooks } of live)
         for (const mesh of hooks.solids ?? []) {
           if (mesh.isBox3) { boxes.push(mesh); continue; }
           const box = new THREE.Box3().setFromObject(mesh);
@@ -183,6 +186,7 @@ export function createWorld(THREE, OrbitControls) {
       const hooks = def.build({ THREE, group, material, CONFIG, world, assets: def.assets }) ?? {};
       scene.add(group);
       active.set(id, { group, hooks });
+      refresh();
       hooks.resize?.();
       shadowsDirty = true;
       invalidate();
@@ -197,8 +201,21 @@ export function createWorld(THREE, OrbitControls) {
       });
       scene.remove(layer.group);
       active.delete(id);
+      refresh();
       shadowsDirty = true;
       invalidate();
+    },
+    suspend(ids) { ids.forEach(id => asleep.add(id)); refresh(); },
+    retire(ids) {                              // حذف نهائي: مرحلة خلصت، وصورها تطلع من الذاكرة
+      for (const id of ids) {
+        const def = defs.get(id);
+        if (!def) continue;
+        world.disable(id);
+        Object.values(def.assets ?? {}).flat().forEach(file => file?.close?.());
+        def.assets = null;
+        defs.delete(id);
+      }
+      world.onChange();
     },
     toggle(id) { active.has(id) ? world.disable(id) : world.enable(id); world.onChange(); },
     start() {
@@ -208,7 +225,7 @@ export function createWorld(THREE, OrbitControls) {
         const raw = clock.getDelta();
         const dt = Math.min(raw, 0.1);
         let busy = false, ambient = false;
-        for (const { hooks } of active.values())
+        for (const { hooks } of live)
           {
             const result = hooks.update ? hooks.update(dt, clock.elapsedTime) : false;
             if (result === false) continue;
@@ -225,7 +242,7 @@ export function createWorld(THREE, OrbitControls) {
         sinceAmbient = 0;
         renderer.shadowMap.needsUpdate = shadowsDirty;
         dirty = shadowsDirty = false;
-        const special = [...active.values()].find(layer => layer.hooks.render);
+        const special = live.find(layer => layer.hooks.render);
         if (special) special.hooks.render(renderer); else renderer.render(scene, camera);
       });
     },

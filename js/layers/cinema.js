@@ -148,6 +148,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
         hall.doors.push(pivot);
       } else hall.group.add(mesh);
     });
+    if (data.side) sideDoor(hall, data.side);
     hall.solids = local.map(([x0, x1, y0, y1, z0, z1]) => { // المحاور كلها أرباع دورة، فالصندوق يبقى محاذي
       const [ax, az] = hall.out(x0, z0), [bx, bz] = hall.out(x1, z1);
       return [Math.min(ax, bx), Math.max(ax, bx), y0 <= 0 ? -1 : y0, y1, Math.min(az, bz), Math.max(az, bz)];
@@ -156,6 +157,21 @@ export function buildCinema({ THREE, CONFIG, world }) {
     if (data.blinds) smoke(hall, data.blinds);
     root.add(hall.group);
     hall.group.visible = false;
+  }
+  let side = null;                              // باب الخدمة: طبقة المحطة تفتحه، وهنا بس مكانه
+  function sideDoor(hall, { x: dx, z: dz, w: dw, h: dh }) {
+    const pivot = hall.doors[2], corner = new THREE.Vector3();
+    const area = (x0, x1, y0, y1, z0, z1) => { hall.group.updateWorldMatrix(true, false); return new THREE.Box3().setFromPoints([corner.set(x0, y0, z0).applyMatrix4(hall.group.matrixWorld).clone(), corner.set(x1, y1, z1).applyMatrix4(hall.group.matrixWorld)]); };
+    side = {
+      swing: 0, pivot,
+      get turn() { return room.group.rotation.y + hall.heading + Math.PI; },
+      get spot() { hall.group.updateWorldMatrix(true, false); return corner.set(dx - 0.02, 0, dz).applyMatrix4(hall.group.matrixWorld).clone(); },
+      get hole() { return area(dx - 0.24, dx - 0.012, 0, dh + 0.012, dz - dw / 2 - 0.012, dz + dw / 2 + 0.012); },
+      get leaf() { return swingOpen() ? area(dx - 0.05, dx + 0.6, 0, dh, dz - dw / 2, dz + dw * 1.5) : area(dx - 0.06, dx + 0.1, 0, dh, dz - dw / 2, dz + dw / 2); },
+      get near() { const [lx, lz] = hall.into(x, z); return at === HALL && Math.hypot(lx - dx, lz - dz) < 2.6; },
+      shut: [dx - 0.1, dx, 0, dh, dz - dw / 2, dz + dw / 2],
+    };
+    const swingOpen = () => side.swing > 0.5;
   }
   function release(hall) {                      // الصور ترجع لكرت الشاشة وحدها إذا انرسم الممر مرة ثانية
     if (!hall.warm) return;
@@ -170,7 +186,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
     hall.skins.forEach(m => m.dispose());
     hall.shot?.dispose();
     if (hall.haze) { hall.haze.geometry.dispose(); hall.haze.material.dispose(); }
-    if (hall.i === HALL) { show.dispose(); show = null; }
+    if (hall.i === HALL) { show.dispose(); show = side = null; }
     hall.group.removeFromParent();
     Object.assign(hall, { state: 'none', group: null, solids: null, place: null, maps: null, skins: null, geometries: null, shot: null, haze: null });
   }
@@ -363,6 +379,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       const list = [], reach = 1.5;
       for (const i of [at, at + 1, at - 1]) for (const b of halls[i]?.solids ?? []) if (x > b[0] - reach && x < b[1] + reach && z > b[4] - reach && z < b[5] + reach) list.push(b);
       if (at === HALL && show && show.swing < 0.75) { const [ax, az] = halls[HALL].out(-0.86, -1.76), [bx, bz] = halls[HALL].out(0.86, -1.66); list.push([Math.min(ax, bx), Math.max(ax, bx), -1, 2.2, Math.min(az, bz), Math.max(az, bz)]); }
+      if (at === HALL && side && side.swing < 0.6) { const [a, b, y0, y1, c, d] = side.shut, [ax, az] = halls[HALL].out(a, c), [bx, bz] = halls[HALL].out(b, d); list.push([Math.min(ax, bx), Math.max(ax, bx), y0 - 1, y1, Math.min(az, bz), Math.max(az, bz)]); }
       for (const k of [at - 1, at]) {           // بوابة ممر بعده يتحمل: خط ما ينعبر، أحسن من فراغ
         const next = halls[k === at ? k + 1 : k];
         if (k < 0 || !next || next.state === 'ready') continue;
@@ -397,6 +414,8 @@ export function buildCinema({ THREE, CONFIG, world }) {
     want: false,                                // المصعد يطلب التحميل أول ما تنفتح الخزانة
     set dip(value) { dip = value; },
     holds: visiting,
+    get side() { return at === HALL && halls[HALL].state === 'ready' ? side : null; },
+    leave() { show?.rest(); at = -1; tell(false); }, // طلع من باب المحطة، والقاعة بعدها بالذاكرة لحد ما يروح القطار
     get look() { const p = halls[0].place; return p && { env: p.env.value, low: p.low.value, high: p.high.value, core: p.core.value, x: START[0], z: START[1] }; },
     get state() { return { at, x, z, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, stage: show?.stage, video: show?.video.currentTime ?? 0, film: film.active, sound: sound.state }; }, // للفحص
   };
@@ -436,7 +455,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
         break;
       }
       let dark = null;
-      if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > 2) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
+      if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > (at === HALL ? 1 : 2)) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
       for (const hall of halls) if (hall.state === 'ready' && !hall.place.ready.value) dark ??= hall;
       if (dark) mirror(dark);
 
@@ -457,9 +476,10 @@ export function buildCinema({ THREE, CONFIG, world }) {
         if (before !== show.swing) {
           if (!before) sound.creak();
           const a = show.swing * show.swing * (3 - 2 * show.swing) * 1.5;
-          halls[HALL].doors.forEach((door, k) => { door.rotation.y = k ? -a : a; });
+          halls[HALL].doors.slice(0, 2).forEach((door, k) => { door.rotation.y = k ? -a : a; });
           result = 'view';
         }
+        if (side) side.pivot.rotation.y = -2.72 * side.swing * side.swing * (3 - 2 * side.swing);
         if (at === HALL) show.play(dt, time, hz < 0 || show.swing > 0);
       }
       return result;

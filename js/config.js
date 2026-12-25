@@ -47,6 +47,9 @@ CONFIG.elevator = {
 CONFIG.cinema = {
   sound: 0.55,                                 // علو صوت الممرات والقاعة من ٠ إلى ١
 };
+CONFIG.station = {
+  sound: 0.6,                                  // علو صوت المحطة والقطار من ٠ إلى ١
+};
 CONFIG.moon = {
   soilTile: 1.3,                               // كل كم متر يتكرر نسيج التربة
   pebbles: 110,

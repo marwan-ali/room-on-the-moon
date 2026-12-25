@@ -5,6 +5,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const HALF = 1.6, END = -12.4, STEP = 14, GATE = 2.5;
 export const TURNS = [0, 1, -1, -1, 1, 1, -1];  // ١ يمين، -١ يسار، قبل كل ممر
 export const DECADE = [70, 60, 50, 40, 30, 20, 0];     // عقد كل ممر. ٠ = القاعة
+export const SIDE = { x: -5.15, z: -13.3, w: 0.9, h: 2.05 }; // باب القاعة الجانبي: وجهه، مركزه، عرضه، ارتفاعه
 const HEIGHT = [2.8, 3.25, 2.9, 3, 3.35, 3.25, 3.25];
 
 export function build(era, tex, posterRects, list) {
@@ -14,7 +15,7 @@ export function build(era, tex, posterRects, list) {
   const at = (x, y, z, ry, f, rx = 0, rz = 0) => { stack.push(M.clone()); M.multiply(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(1, 1, 1))); f(); M = stack.pop(); };
   const lin = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 
-  // ---- الخامات: ٠ أطلس، ١ أرضية، ٢ حائط، ٣ سقف، ٤ بوسترات، ٥ تلبيسة، ٦ و٧ دفتا الباب ----
+  // ---- الخامات: ٠ أطلس، ١ أرضية، ٢ حائط، ٣ سقف، ٤ بوسترات، ٥ تلبيسة، ٦ و٧ دفتا الباب، ٨ باب الخدمة ----
   const art = tex.art, sizes = { 1: 1.1, 2: 1.3, 3: 1.2, 5: 1 };
   Object.assign(sizes, pick({ 70: { 1: 0.8 }, 60: { 5: 0.9, 2: 0.8 }, 50: { 1: 1.2, 2: 1.15 }, 40: { 1: 1.25, 2: 1.05 }, 30: { 1: 1.0, 2: 1.0, 3: 1.05 }, 20: { 1: 1.6, 2: 0.95 }, 0: { 5: 0.9, 2: 0.8 } }));
   const dims = m => (m === 4 ? [posterRects.cv.width, posterRects.cv.height] : [1024, 1024]);
@@ -268,15 +269,22 @@ export function build(era, tex, posterRects, list) {
     for (const s of [-1, 1]) at(s * 1.25, 0, 0, 0, () => { post(0, -1.1); }); on('B', 0, () => bench('#8c1522'));
     for (const [s, part] of [[-1, 6], [1, 7]]) { // دفتين جلد مزررة، تنفتحن لجوّه
       const o = { part, c: '#7a0f19', gl: 0.22 }, brass = { part, c: '#d8b055', gl: 0.85 }, x = s * w / 2; box(x, 1.09, -1.7, w - 0.012, 2.17, 0.05, o); for (const f of [1, -1]) { for (let i = 0; i < 3; i++) for (let j = 0; j < 7; j++) ball(x + (i - 1) * 0.24, 0.35 + j * 0.27, -1.7 + f * 0.028, 0.016, brass, 6, 1); at(x, 1.55, -1.7 + f * 0.031, f < 0 ? Math.PI : 0, () => { geo(new THREE.CircleGeometry(0.12, 20), { part, c: '#0a0a0c', gl: 0.55 }); geo(new THREE.TorusGeometry(0.13, 0.015, 8, 24), brass); }); rod(V(s * 0.09, 0.9, -1.7 + f * 0.08), V(s * 0.09, 1.25, -1.7 + f * 0.08), 0.014, brass); } }
-    extra.hinges = [[-w, -1.7], [w, -1.7]];
+    extra.hinges = [[-w, -1.7], [w, -1.7], [SIDE.x, SIDE.z + SIDE.w / 2]];
     // جوّه القاعة
     const zz = (back + deep) / 2, L = back - deep; quad(V(0, 0, zz), V(2 * wide, 0, 0), V(0, 0, -L), { m: 1, res: 0.2 }); quad(V(0, tall, zz), V(2 * wide, 0, 0), V(0, 0, L), { m: 3, res: 0.5 });
-    const cloth = (a, b, y1, out, c) => { const d = b.clone().sub(a), l = d.length(), G = new THREE.PlaneGeometry(l, y1, Math.round(l * 13), 6), p = G.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, out + 0.07 * Math.sin(p.getX(i) * 15) + 0.02 * Math.sin(p.getX(i) * 37)); G.computeVertexNormals(); at((a.x + b.x) / 2, y1 / 2, (a.z + b.z) / 2, Math.atan2(-d.z, d.x), () => geo(G, { c })); };
-    cloth(V(-wide, 0, back), V(-wide, 0, deep), tall, 0.12, '#5e0d18'); cloth(V(wide, 0, deep), V(wide, 0, back), tall, 0.12, '#5e0d18');
+    const cloth = (a, b, y1, out, c, y0 = 0) => { const d = b.clone().sub(a), l = d.length(), G = new THREE.PlaneGeometry(l, y1, Math.round(l * 13), 6), p = G.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, out + 0.07 * Math.sin(p.getX(i) * 15) + 0.02 * Math.sin(p.getX(i) * 37)); G.computeVertexNormals(); at((a.x + b.x) / 2, y0 + y1 / 2, (a.z + b.z) / 2, Math.atan2(-d.z, d.x), () => geo(G, { c })); };
+    // باب الخدمة: يسار اللاعب، بين أول صف والمسرح. وراه المحطة (SIDE مشترك ويا js/layers/station.js)
+    const { z: dz, w: dw, h: dh, x: dx } = SIDE, za = dz + dw / 2, zb = dz - dw / 2;
+    cloth(V(-wide, 0, back), V(-wide, 0, za + 0.07), tall, 0.12, '#5e0d18'); cloth(V(-wide, 0, zb - 0.07), V(-wide, 0, deep), tall, 0.12, '#5e0d18'); cloth(V(-wide, 0, za + 0.07), V(-wide, 0, zb - 0.07), tall - dh - 0.07, 0.12, '#5e0d18', dh + 0.07);
+    const steel = { c: '#4b4a46', gl: 0.2 }, deepX = dx + wide + 0.1, midX = (dx - wide - 0.1) / 2; for (const z of [za + 0.035, zb - 0.035]) box(midX, dh / 2 + 0.035, z, deepX, dh + 0.07, 0.07, steel); box(midX, dh + 0.035, dz, deepX, 0.07, dw, steel);
+    const leaf = { part: 8, c: '#6a6259', gl: 0.16 }, chrome = { part: 8, c: '#b9b6ae', gl: 0.82 }; box(dx - 0.03, dh / 2 + 0.004, dz, 0.044, dh - 0.012, dw - 0.008, leaf);
+    box(dx - 0.004, 0.13, dz, 0.004, 0.22, dw - 0.06, chrome); for (const f of [1, -1]) { const kx = dx - 0.03 + f * 0.022; box(kx + f * 0.003, 1.02, zb + 0.075, 0.006, 0.2, 0.05, chrome); ball(kx + f * 0.055, 1.02, zb + 0.075, 0.029, chrome, 16, 1); rod(V(kx, 1.02, zb + 0.075), V(kx + f * 0.05, 1.02, zb + 0.075), 0.011, chrome); }
+    for (const y of [0.25, 1.02, 1.8]) cyl(dx, y, za - 0.004, 0.009, 0.009, 0.1, { c: '#8d8a83', gl: 0.8 }, 8);
+    extra.side = SIDE; cloth(V(wide, 0, deep), V(wide, 0, back), tall, 0.12, '#5e0d18');
     for (const s of [-1, 1]) quad(V(s * (w + wide) / 2, tall / 2, back), V(-(wide - w), 0, 0), V(0, tall, 0), { c: '#4a1016', res: 0.3 }); quad(V(0, (2.2 + tall) / 2, back), V(-2 * w, 0, 0), V(0, tall - 2.2, 0), { c: '#4a1016', res: 0.3 }); quad(V(0, tall / 2, deep), V(2 * wide, 0, 0), V(0, tall, 0), { c: '#140a0c', res: 0.6 });
     const sw = 4.6, sh = 3.45, sy = 2.85; extra.screen = [0, sy, deep + 0.24, sw, sh]; box(0, sy, deep + 0.1, sw + 0.3, sh + 0.3, 0.2, { c: '#060607', res: 0.6 }); panel(V(0, sy, deep + 0.4), V(sw, 0, 0), V(0, sh, 0), [60, 58, 52]);
     box(0, 0.45, deep + 0.75, 2 * wide - 0.4, 0.9, 1.5, { c: '#2a1208', gl: 0.25, res: 0.25 }); solids.push([-wide, wide, 0, 6, deep - 0.5, deep + 1.5]); for (const s of [-1, 1]) cloth(V(s * 3.95 - 1.5, 0.9, deep + 0.5), V(s * 3.95 + 1.5, 0.9, deep + 0.5), tall, 0, '#8e0f1c'); box(0, tall - 0.35, deep + 0.6, 2 * wide, 0.7, 0.2, { c: '#8e0f1c', res: 0.3 }); for (let x = -wide; x < wide; x += 0.12) rod(V(x, tall - 0.7, deep + 0.71), V(x, tall - 0.82, deep + 0.71), 0.016, { c: '#d8b055', gl: 0.5 }, 5);
-    for (const s of [-1, 1]) solids.push([s < 0 ? -wide - 1 : wide - 0.18, s < 0 ? -wide + 0.18 : wide + 1, 0, 6, deep, back]);
+    for (const s of [-1, 1]) for (const [a, b] of s < 0 ? [[deep, zb], [za, back]] : [[deep, back]]) solids.push([s < 0 ? -wide - 1 : wide - 0.18, s < 0 ? -wide + 0.18 : wide + 1, 0, 6, a, b]);
     const seat = o => { soft(0, 0.44, 0, 0.5, 0.13, 0.46, 0.05, o); at(0, 0.8, 0.24, 0, () => soft(0, 0, 0, 0.5, 0.66, 0.11, 0.05, o), 0.16); for (const x of [-0.28, 0.28]) { box(x, 0.3, 0.04, 0.045, 0.6, 0.38, { c: '#1a1210', res: 1 }); box(x, 0.62, -0.02, 0.06, 0.035, 0.42, { c: '#5b3214', gl: 0.25, res: 1 }); } };
     for (let r = 0; r < 8; r++) { const z = -4 - r * 1.12; for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) at(s * (1.1 + i * 0.56), 0, z, 0, () => seat({ c: '#96141f' })); solids.push([...(s < 0 ? [-4.8, -0.8] : [0.8, 4.8]), 0, 0.95, z - 0.25, z + 0.36]); } if (r % 2 === 0) for (const s of [-1, 1]) { box(s * 0.76, 0.07, z, 0.015, 0.05, 0.1, { c: '#ffb45a', e: 1.7, res: 1 }); lamp(V(s * 0.7, 0.08, z), 0.02, [0.05, 0.032, 0.014]); } }
     for (const s of [-1, 1]) for (const z of [-4, -7.6, -11.2]) at(s * (wide - 0.22), 2.3, z, -s * Math.PI / 2, () => { box(0, 0, 0.02, 0.16, 0.42, 0.05, { c: '#d8b055', gl: 0.8 }); at(0, 0.06, 0.09, 0, () => geo(new THREE.CylinderGeometry(0.11, 0.05, 0.22, 16, 2, true), { c: '#ffce8a', e: 1.2 })); lamp(V(0, 0.2, 0.14), 0.05, [0.62, 0.38, 0.17]); });

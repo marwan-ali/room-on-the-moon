@@ -272,6 +272,7 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     renderer.autoClear = false;
     film?.open();
     renderer.clear();
+    if (inside) world.shared.gate?.paint();    // باب ثاني داخل الملحقات (باب القاعة على المحطة)
     if (rect) {
       const [x0, x1, y0, y1] = rect;
       renderer.setScissor(Math.floor((x0 + 1) / 2 * innerWidth) - 1, Math.floor((y0 + 1) / 2 * innerHeight) - 1,
@@ -347,6 +348,7 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     },
     dispose() {
       disposed = true;
+      roomAssets = undefined;                  // الملفات الأصلية ترجع من المحفوظ إذا احتجناها
       world.shared.room = null;
       removeEventListener('keydown', onKey);
       textures.forEach(t => t.dispose());

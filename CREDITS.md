@@ -84,6 +84,10 @@
 
 `assets/cinema/voyage.webm`: ثلاث دقائق من [Le Voyage dans la Lune (1902)](https://commons.wikimedia.org/wiki/File:Le_Voyage_dans_la_Lune_(1902).webm) لجورج ميلييس، ملك عام. مقصوص ومصغّر داخل `tools/cinema/voyage.sh`، **وبلا صوت النسخة**: البيانو الي ينسمع باللعبة لحن من عندنا.
 
+## المحطة
+
+`assets/station/`: الأشكال والخامات مبنية بالكود داخل `tools/station` ومخبوزة ببلندر. إعلاناتها من نفس البوسترات الحرة فوق (`wings`, `dracula`, `metropolis`, `sherlock`, `phantom`, `mummy`). شارع باب الخروج مقطع من نفس صورة منظر الشباك لـTony Webster (CC BY-SA 2.0)، وصورة الجريدة من صورة الأرض لـNASA. قياسات العربة والباب من مواصفات R62A المنشورة، وشكل البوابات عن صورة [86 Street turnstiles](https://commons.wikimedia.org/wiki/File:86_Street_turnstiles_vc.jpg) كمرجع بس، وما مستعملة باللعبة.
+
 خطوط اللافتات من [Fontsource](https://fontsource.org) برخصة OFL أو Apache، ومرسومة داخل الصور بس. أصوات السينما مولّدة بالمتصفح.
 
 تضاريس القمر والغرفة وأثاثها وباقي الصور مولّدة بالكود داخل `tools/`.

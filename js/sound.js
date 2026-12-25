@@ -246,3 +246,76 @@ export function createCinemaSound(volume) {
     dispose() { disposed = true; clearInterval(timer); clearInterval(player); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
   };
 }
+
+/* ---------- أصوات المحطة ----------
+   كلها تتولد: نيون وهواء نفق وقطرات ماي، والقطار من جرس أبوابه لحد ما يختفي، وكلها تمر بصدى صالة كاشي. */
+export function createStationSound(volume) {
+  let ctx, master, room, noise, air, idle, roll, motor, whine, squeal, drips, here = false, coach = false, disposed = false;
+  const hush = () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); };
+  document.addEventListener('visibilitychange', hush);
+  const gain = (value, ...to) => { const g = ctx.createGain(); g.gain.value = value; to.forEach(t => g.connect(t)); return g; };
+  const filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
+  const loop = to => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(to); s.start(0, Math.random() * 2); return s; };
+  const wave = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+  const glide = (param, value, time = 0.2) => param.setTargetAtTime(value, ctx.currentTime, time);
+  function unlock() {
+    if (disposed) return;
+    if (ctx) { if (ctx.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return;
+    ctx = new Context();
+    master = gain(volume, ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const hall = ctx.createConvolver(), echo = ctx.createBuffer(2, ctx.sampleRate * 2.4, ctx.sampleRate); // صدى: ضجيج يذوب، والحاد يموت قبل الغليظ
+    for (let c = 0; c < 2; c++) { const e = echo.getChannelData(c); let low = 0; for (let i = 0; i < e.length; i++) { const t = i / e.length, k = 0.75 * (1 - t) ** 2 + 0.06; low += (Math.random() * 2 - 1 - low) * k; e[i] = low * (1 - t) ** 3.2; } }
+    hall.buffer = echo; hall.connect(gain(0.5, master));
+    room = gain(1, master, hall);
+    air = gain(0, room);
+    loop(filter('lowpass', 150, 0.5, gain(0.35, air)));
+    for (const [f, g] of [[120, 0.012], [240, 0.008], [361, 0.004]]) wave('sawtooth', f, filter('lowpass', 1500, 0.5, gain(g, air)));
+    idle = gain(0, room);                      // قطار واقف: مروحة وضاغط
+    loop(filter('bandpass', 330, 0.7, gain(0.28, idle))); wave('triangle', 58, gain(0.12, idle));
+    roll = gain(0, room); motor = gain(0, room); squeal = gain(0, room);
+    const joints = gain(0.55, filter('lowpass', 520, 0.5, roll)); loop(joints); const beat = wave('square', 1, gain(0.4, joints.gain));
+    whine = [wave('sawtooth', 70, filter('lowpass', 900, 1.2, gain(0.10, motor))), wave('triangle', 141, gain(0.12, motor)), beat];
+    loop(filter('bandpass', 2900, 14, gain(0.6, squeal))); loop(filter('bandpass', 4100, 18, gain(0.35, squeal)));
+    drips = setInterval(drip, 1900);
+    if (here) enter(coach);
+  }
+  const tone = (f, at, length, loud, type = 'sine') => { const g = gain(0, room), o = ctx.createOscillator(), now = ctx.currentTime + at; o.type = type; o.frequency.value = f; o.connect(g); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(loud, now + 0.008); g.gain.exponentialRampToValueAtTime(1e-4, now + length); o.start(now); o.stop(now + length + 0.02); return o; };
+  const burst = (at, length, f, q, loud) => { const g = gain(0, room), s = ctx.createBufferSource(), now = ctx.currentTime + at; s.buffer = noise; s.loop = true; s.connect(filter('bandpass', f, q, g)); g.gain.setValueAtTime(loud, now); g.gain.exponentialRampToValueAtTime(1e-4, now + length); s.start(now, Math.random() * 2); s.stop(now + length + 0.02); };
+  const slide = (at, length, f, loud) => { const g = gain(0, room), s = ctx.createBufferSource(), now = ctx.currentTime + at; s.buffer = noise; s.loop = true; s.connect(filter('bandpass', f, 0.8, g)); g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(loud, now + 0.12); g.gain.setValueAtTime(loud, now + length * 0.8); g.gain.linearRampToValueAtTime(0, now + length); s.start(now); s.stop(now + length + 0.02); };
+  const live = play => (...args) => { if (ctx) play(...args); };
+  function drip() {
+    if (!here || document.hidden || ctx.state !== 'running' || Math.random() < 0.4) return;
+    const o = tone(900 + Math.random() * 900, 0, 0.12, 0.05), now = ctx.currentTime; o.frequency.exponentialRampToValueAtTime(o.frequency.value * 1.7, now + 0.05);
+    if (Math.random() < 0.12) { const g = gain(0, room), s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(filter('lowpass', 90, 0.7, g)); g.gain.linearRampToValueAtTime(0.9, now + 3); g.gain.linearRampToValueAtTime(0, now + 7); s.start(now); s.stop(now + 7.1); } // قطار بعيد بخط ثاني
+  }
+  function enter(train) {
+    here = true; coach = train;
+    if (!ctx) { unlock(); return; }
+    glide(air.gain, 1, 0.4); glide(idle.gain, train ? 0.55 : 0, 0.3);
+  }
+  return {
+    unlock, enter,
+    near: live(open => { if (!here) { glide(air.gain, open * 0.5); glide(idle.gain, open * 0.22); } }),
+    creak: live(() => { slide(0, 1.1, 460, 0.05); tone(110, 0, 0.3, 0.12); }),
+    chime: live(() => { tone(740, 0, 0.9, 0.16); tone(587, 0.42, 1.2, 0.16); tone(1480, 0, 0.4, 0.03); }),
+    doors: live(() => { slide(0, 1.45, 620, 0.10); burst(0, 0.5, 3200, 0.6, 0.12); tone(82, 1.45, 0.25, 0.4); burst(1.45, 0.12, 800, 0.7, 0.4); }),
+    depart: live(() => { burst(0, 0.9, 2600, 0.5, 0.18); tone(48, 0.1, 0.6, 0.5); }), // هواء البريكات
+    move: live((v, tail) => {                  // v سرعة ٠-١، tail مكان الذيل: بعده يخفت الصوت بالنفق
+      const far = tail > 0 ? 1 : Math.max(0, 1 + tail / 62) ** 1.7;
+      glide(idle.gain, 0.5 * (1 - v) * far, 0.1); glide(roll.gain, (0.25 + v) * 1.25 * far, 0.1); glide(motor.gain, Math.min(1, v * 6) * (1 - v * 0.45) * far, 0.1);
+      glide(whine[0].frequency, 60 + v * 430, 0.05); glide(whine[1].frequency, 120 + v * 860, 0.05); glide(whine[2].frequency, 0.6 + v * 5, 0.05);
+      glide(squeal.gain, (v > 0.25 && v < 0.85 ? 0.05 : 0) * far * (0.6 + 0.4 * Math.sin(tail * 0.7)), 0.15);
+    }),
+    gone: () => { coach = false; if (ctx) for (const g of [idle, roll, motor, squeal]) glide(g.gain, 0, 0.6); },
+    click: live(() => { for (const t of [0, 0.07, 0.16]) burst(t, 0.05, 1900, 1.2, 0.5); tone(150, 0.16, 0.12, 0.25); }),
+    rattle: live(() => { for (const t of [0, 0.11, 0.24, 0.33]) { burst(t, 0.09, 420, 1, 0.6); tone(96, t, 0.12, 0.3); burst(t, 0.05, 2600, 2, 0.12); } }),
+    dial: live(() => { for (const f of [350, 440]) { const g = gain(0, room), o = ctx.createOscillator(), now = ctx.currentTime; o.frequency.value = f; o.connect(g); g.gain.linearRampToValueAtTime(0.03, now + 0.05); g.gain.setValueAtTime(0.03, now + 3.2); g.gain.linearRampToValueAtTime(0, now + 3.25); o.start(); o.stop(now + 3.3); } burst(0, 0.06, 1200, 1, 0.3); }),
+    get state() { return { context: ctx?.state, here, air: air?.gain.value, roll: roll?.gain.value }; },
+    dispose() { disposed = true; clearInterval(drips); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
+  };
+}

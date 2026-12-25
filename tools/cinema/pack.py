@@ -17,7 +17,7 @@ for era in [int(a) for a in sys.argv[1:]] or range(7):
     pos = np.zeros((len(V), 4), '<i2'); pos[:, :3] = np.rint(V[:, :3] * 2000)
     nor = np.zeros((len(V), 4), 'i1'); nor[:, :3] = np.rint(V[:, 3:6] * 127); nor[:, 3] = V[:, 14] * 40
     col = np.concatenate([np.rint(c * 255), np.rint(V[:, 13:14] * 255)], 1).astype('u1')
-    tm = V[I[:, 0], 11].astype(int); I = I[np.argsort(tm, kind='stable')]; groups = [int((tm == k).sum() * 3) for k in range(8)]
+    tm = V[I[:, 0], 11].astype(int); I = I[np.argsort(tm, kind='stable')]; groups = [int((tm == k).sum() * 3) for k in range(9)]
     raw = pos.tobytes() + nor.tobytes() + col.tobytes() + V[:, 6:8].astype('<f4').tobytes() + I.astype('<u4').tobytes()
     out = dict(vertices=len(V), groups=groups, **json.load(open(f'meta{era}.bin')), base64=base64.b64encode(raw).decode())
     path = f'../../assets/cinema/{era}.json'; json.dump(out, open(path, 'w'), separators=(',', ':'))

@@ -3,6 +3,7 @@ import { loadMoon, buildMoon } from './layers/moon.js';
 import { buildDoor } from './layers/door.js';
 import { buildElevator } from './layers/elevator.js';
 import { buildCinema } from './layers/cinema.js';
+import { buildStation, loadStation } from './layers/station.js';
 import { buildHandcam } from './layers/handcam.js';
 import { buildPlayer } from './layers/player.js';
 
@@ -29,6 +30,7 @@ import { buildPlayer } from './layers/player.js';
        },
        // slot: 'world'                // طبقات نفس الخانة: وحدة بس تشتغل بكل مرة
        // load: async () => ملفات      // تنتظر التحميل، وتوصل إلى build باسم assets
+       // chapter: 1                   // تشتغل بهالمرحلة بس. resume بدل load إذا اللعبة رجعت لمرحلة محفوظة
      }
    الطبقات تتشارك عن طريق world.shared:
      room            // الغرفة. طبقة تضيف إلى room.annexes ملحقاً وراء الخزانة:
@@ -36,29 +38,37 @@ import { buildPlayer } from './layers/player.js';
      tremor, heave   // رجفة المكان ودفعته، وكاميرا اليد تحس بيها
      cinema          // قاع المصعد: { ready, failed, want, dip, holds(x,z), look }. المصعد يطلبه ويطلعه
      film            // مؤثر الصورة: { active, open(), close() }. طبقة الباب ترسم من خلاله
+     gate            // باب بين مكانين: { paint() } ترسم المكان الثاني وقناعه. طبقة الباب تناديها قبل الغرفة
+     spawn           // مكان بداية ثاني للاعب: { x, z, yaw }
+     station         // المحطة، للفحص
      age             // عقد المكان الحالي { index, year }، وحبيبات الصورة تتغير وياه. null = زمن القصة
    التشغيل والإطفاء وتنظيف الذاكرة تصير تلقائياً، وأزرار الطبقات تطلع إذا الرابط بآخره ?dev.
    ============================================================ */
 export const LAYERS = [
   {
-    id: 'ground', label: 'الأبيض', slot: 'world', enabled: false,
+    id: 'station', label: 'المحطة',            // أول وحدة: لما اللاعب بيها، هي الي ترسم وتحدد المكان
+    resume: loadStation,
+    build: buildStation,
+  },
+  {
+    id: 'ground', chapter: 1, label: 'الأبيض', slot: 'world', enabled: false,
     build: buildWhite,
   },
   {
-    id: 'moon', label: 'القمر', slot: 'world',
+    id: 'moon', chapter: 1, label: 'القمر', slot: 'world',
     load: loadMoon,
     build: buildMoon,
   },
   {
-    id: 'door', label: 'الباب',
+    id: 'door', chapter: 1, label: 'الباب',
     build: buildDoor,
   },
   {
-    id: 'elevator', label: 'المصعد',             // وراء باب الخزانة. إطفاؤه يرجعها خزانة مسدودة
+    id: 'elevator', chapter: 1, label: 'المصعد',             // وراء باب الخزانة. إطفاؤه يرجعها خزانة مسدودة
     build: buildElevator,
   },
   {
-    id: 'cinema', label: 'السينما',            // قاع المصعد. إطفاؤها يرجع القاع جدار خرسانة
+    id: 'cinema', chapter: 1, label: 'السينما',            // قاع المصعد. إطفاؤها يرجع القاع جدار خرسانة
     build: buildCinema,
   },
   {

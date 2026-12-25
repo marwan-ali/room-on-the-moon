@@ -21,10 +21,10 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
   const vel = new THREE.Vector3();
   let era = world.era, yaw = 0, pitch = 0, grounded = false, changed = true, first = true, hadRig = false;
   function spawn() {
-    const [x, z] = H.spawn;
+    const { x, z, yaw: face } = world.shared.spawn ?? { x: H.spawn[0], z: H.spawn[1] };
     pos.set(x, Math.max(-1, world.floorAt(x, z)), z);
     vel.set(0, 0, 0);
-    yaw = Math.atan2(x, z);
+    yaw = face ?? Math.atan2(x, z);
     pitch = 0.05;
     changed = true;
   }

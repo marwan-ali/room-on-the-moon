@@ -10,3 +10,5 @@ __pycache__/
 tools/cinema/posters/
 tools/cinema/*.bin
 tools/cinema/bake
+tools/station/*.npz
+tools/station/.venv/
