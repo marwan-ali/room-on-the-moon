@@ -52,10 +52,11 @@ def bars(S, x, z, dx, dz, h, blind=0, rnd=None, c=METAL):   # شباك حديد 
                 k = rnd.random() if rnd else 1
                 if blind: S.quad((W * i / n, a, q - .015), (W / n, 0, 0), (0, b - a, 0), 4, res=.4, c='#1d2426' if k < .55 else '#8f9d94' if k < .88 else '#3b4a4c', gl=.45)
                 elif k < .16: S.quad((W * i / n, a, q - .012), (W / n, 0, 0), (0, b - a, 0), 0, 'carton', res=.4); S.quad((W * (i + 1) / n, a, q - .014), (-W / n, 0, 0), (0, b - a, 0), 0, 'carton', res=.4)
+# العتبة DH + .031: نازلة ٤ ملم عن سماكة الفتحة، وإلا يرتعشن
 def door(S, x, z, dx, dz, u, c=METAL, ajar=0, r=None, w=DW, sign=None):   # باب حديد بإطاره. u بداية الفتحة
     with S.push(x + dx * u, 0, z + dz * u, math.atan2(-dz, dx)):
         for s in (-.03, w + .03): S.box(s, DH / 2, -.1, .07, DH, .14, .006, c='#4d5a58', gl=.2)
-        S.box(w / 2, DH + .035, -.1, w + .13, .07, .14, .006, c='#4d5a58', gl=.2)
+        S.box(w / 2, DH + .031, -.1, w + .13, .07, .14, .006, c='#4d5a58', gl=.2)
         with S.push(0, 0, -.13, ajar):
             S.box(w / 2, DH / 2 + .01, 0, w - .02, DH - .03, .04, .005, c=c, gl=.3)
             for s in (-1, 1):
@@ -153,7 +154,7 @@ def build(rects):
         wall(S, x0, z0, 0, dz, DEEP, 0, TOP, hs, B, 36)
         for h, (z, r) in zip(hs, P[s]):
             reveal(S, x0, z0, 0, dz, h, .2, floor=True)
-            if r == 'teachers': S.box(s * PASS - .0, DH + .28, z, .02, .22, .62, .003, c='#2b2b28', faces=dict(R=r)); S.box(-PASS - .1, DH + .035, z, .14, .07, DW + .13, .006, c='#59636a', gl=.2); [S.box(-PASS - .1, DH / 2, z + t, .14, DH, .07, .006, c='#59636a', gl=.2) for t in (-DW / 2 - .03, DW / 2 + .03)]
+            if r == 'teachers': S.box(s * PASS - .0, DH + .28, z, .02, .22, .62, .003, c='#2b2b28', faces=dict(R=r)); S.box(-PASS - .1, DH + .031, z, .14, .07, DW + .13, .006, c='#59636a', gl=.2); [S.box(-PASS - .1, DH / 2, z + t, .14, DH, .07, .006, c='#59636a', gl=.2) for t in (-DW / 2 - .03, DW / 2 + .03)]
             else: door(S, x0, z0, 0, dz, h[0], '#7a5a3a', r=r); dark(S, x0, z0, 0, dz, h, .2)
         S.solids.append([*sorted((s * PASS, s * WING)), 0, 9, 0, DEEP + .3])
     with S.push(PASS - .012, 1.55, 3.9, -math.pi / 2): box(0, 0, 0, 1.36, .98, .03, .008, c='#4f3622', faces=dict(F='notices'))
@@ -260,7 +261,7 @@ def build(rects):
     town(S, rnd); return S
 def ajar(S, x, z0, s, r):                       # باب مفتوح على حائط الصف من جوّه
     z = -z0
-    S.box(x + s * .1, DH + .035, z - DW / 2, .14, .07, DW + .13, .006, c='#4d5a58', gl=.2); [S.box(x + s * .1, DH / 2, z + t, .14, DH, .07, .006, c='#4d5a58', gl=.2) for t in (.03, -DW - .03)]
+    S.box(x + s * .1, DH + .031, z - DW / 2, .14, .07, DW + .13, .006, c='#4d5a58', gl=.2); [S.box(x + s * .1, DH / 2, z + t, .14, DH, .07, .006, c='#4d5a58', gl=.2) for t in (.03, -DW - .03)]
     with S.push(x - s * .012, DH + .26, z - DW / 2, -s * math.pi / 2): S.box(0, 0, 0, .60 if r == 'sports' else .36, .2, .018, .003, c='#2b2b28', faces=dict(F=r))
     with S.push(x + s * T, 0, z - DW, 0 if s > 0 else math.pi):     # الدفة على المفصل البعيد، راجعة ويا الحائط
         with S.push(0, 0, 0, 1.45 if s > 0 else -1.45):

@@ -11,7 +11,7 @@ def srgb(c):
         c = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     c = np.asarray(c, 'f8'); return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
 class Shape:
-    lift = .0008                                # بعد الرسم عن وجه الصندوق
+    lift = .003                                 # بعد الرسم عن وجه الصندوق: أكبر من دقة المواضع (١٫٢٥ ملم)
     """big: مستطيلات كبيرة ضوؤها بصورة. small: قطع ضوؤها باللون على الرؤوس."""
     def __init__(self, rects):
         self.rects, self.M, self.stack, self.solids, self.lights = rects, np.eye(4), [], [], []

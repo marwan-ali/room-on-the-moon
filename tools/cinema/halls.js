@@ -158,7 +158,7 @@ export function build(era, tex, posterRects, list) {
   quad(V(0, 0, mz), V(2 * HALF, 0, 0), V(0, 0, -len), { m: 1, gl: floorGloss, res: 0.11 });
   quad(V(0, H, mz), V(2 * HALF, 0, 0), V(0, 0, len), { m: 3, res: 0.2 });
   for (const [side, s] of [['L', -1], ['R', 1]]) {
-    if (open === s) { if (!isHall) strip(side, -HALF, far); on(side, 0, () => { quad(V(0, (GATE + H) / 2, 0), V(2 * HALF, 0, 0), V(0, H - GATE, 0), { m: 2 }); }); for (const t of [-1, 1]) solids.push([s > 0 ? HALF : -HALF - 0.2, s > 0 ? HALF + 0.2 : -HALF, 0, H, ...(t < 0 ? [-HALF, -HALF + 0.13] : [HALF - 0.13, HALF])]); }
+    if (open === s) { if (!isHall) strip(side, -HALF, far); on(side, 0, () => { quad(V(0, (GATE + H) / 2, 0.004), V(2 * HALF, 0, 0), V(0, H - GATE, 0), { m: 2 }); /* ٤ ملم قدام ظهر بوابة الممر الي قبله، وإلا يرتعشن */ }); for (const t of [-1, 1]) solids.push([s > 0 ? HALF : -HALF - 0.2, s > 0 ? HALF + 0.2 : -HALF, 0, H, ...(t < 0 ? [-HALF, -HALF + 0.13] : [HALF - 0.13, HALF])]); }
     else strip(side, HALF, far);
   }
   if (era) strip('B', HALF, -HALF);

@@ -409,6 +409,8 @@ export function buildCinema({ THREE, CONFIG, world }) {
     return halls.findIndex(hall => inHall(hall, px, pz));
   };
   const open = () => { const s = lift(); return !!s?.landed && (at >= 0 || s.doors > 0); }; // بلا مصعد ما اكو سينما
+  // أول مربع من الممر: الي يلتفت منه يشوف الممر الي قبله لآخره، وبآخره فتحة الي قبلهن. بدونه تطلع سودة
+  const porch = () => at > 1 && halls[at].into(x, z)[1] > -HALF - 0.4;
   const visiting = (px, pz) => open() && pz <= 0.02 && find(px, pz) >= 0;
 
   const annex = {
@@ -435,7 +437,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       const here = Math.max(at, 0);
       for (const hall of halls) {
         if (!hall.group) continue;
-        const near = Math.abs(hall.i - here) <= 1;
+        const near = Math.abs(hall.i - here) <= 1 || porch() && hall.i === here - 2;
         hall.group.visible = near;
         if (!near) { release(hall); continue; }
         hall.warm = true;
@@ -486,7 +488,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       [x, z] = room.local(camera.position.x, camera.position.z);
 
       // التحميل: وحدة وحدة، الأقرب أول
-      const wanted = at >= 0 ? [at, at + 1, at - 1, at + 2] : world.shared.cinema.want ? [0, 1] : [];
+      const wanted = at >= 0 ? [at, at + 1, at - 1, ...(porch() ? [at - 2] : []), at + 2] : world.shared.cinema.want ? [0, 1] : [];
       if (!busy) for (const i of wanted) {
         const hall = halls[i];
         if (!hall || hall.state === 'ready' || hall.state === 'loading' || hall.state === 'failed' && performance.now() < hall.retry) continue;
@@ -496,7 +498,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       }
       if (wanted.length && !busy) ahead();
       let dark = null;
-      if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > (at === HALL ? 1 : 2)) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
+      if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > (at === HALL && !porch() ? 1 : 2)) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
       for (const hall of halls) if (hall.state === 'ready' && !hall.place.ready.value) dark ??= hall;
       if (dark) mirror(dark);
 
