@@ -1,9 +1,9 @@
-import { fetchAsset } from '../assets.js';
+import { fetchAsset, fetchFilm } from '../assets.js';
 import { createFilm, LOOKS } from '../film.js';
 import { createCinemaSound } from '../sound.js';
 
 /* ---------- طبقة السينما ----------
-   بقاع المصعد ممر سينما واحد ينعطف ست مرات، وكل انعطافة ترجع عشر سنين: من ٢٠١٠ إلى ١٩٦٠، وآخره القاعة.
+   بقاع المصعد ممر سينما واحد ينعطف ست مرات، وكل انعطافة ترجع عشر سنين: من ١٩٧٠ إلى ١٩٢٠، وآخره القاعة وفيلم من ١٩٠٢.
    كل ممر ملف مستقل (tools/cinema) ضوؤه مخبوز، يتحمل قبل ما توصله ويرتاح من الذاكرة بعد ما تعبره.
    الأرقام بمتر بشري وبمحاور الغرفة. الممر الأول يبدي من باب المصعد باتجاه z السالب. */
 const TURNS = [0, 1, -1, -1, 1, 1, -1];         // نفس tools/cinema/halls.js: ١ يمين، -١ يسار
@@ -38,6 +38,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
      فوق ٠٫٧ معدن، وتحتها دهان أو بلاط. النتيجة تنكتب بصيغة العرض مباشرة حتى تمر بمؤثر الصورة بلا ضياع. */
   const flicker = { value: 1 }, raw = { value: 0 };
   const skin = (map, place) => new THREE.ShaderMaterial({
+    defines: place.slats ? { SLATS: place.slats.value.length } : {},
     uniforms: { map: { value: map }, flicker, raw, ...place },
     vertexShader: `
       attribute vec4 paint; attribute vec4 facing; uniform mat4 stage;
@@ -50,9 +51,25 @@ export function buildCinema({ THREE, CONFIG, world }) {
     fragmentShader: `
       uniform sampler2D map; uniform samplerCube env; uniform vec3 eye, low, high, core; uniform float flicker, raw, ready;
       varying vec2 vUv; varying vec4 vC; varying vec3 vP, vN; varying float vB;
+      #ifdef SLATS
+      uniform vec2 slats[SLATS];                // الأربعينات: ضوء الشارع يعبر الستاير ويخطط الحائط الي گباله
+      float stripes() {
+        float sum = 0.;
+        for (int i = 0; i < SLATS; i++) {
+          vec3 d = vec3(slats[i].x * .8, .18, .2); float t = (slats[i].x * 1.6 - vP.x) / d.x; if (t < .25) continue;
+          vec3 h = vP + d * t; float w = .06 + t * .035, s = fract((h.y - 1.26) / .077);
+          float lit = smoothstep(1.2, 1.2 + w, h.y) * (1. - smoothstep(2.22 - w, 2.22, h.y)) * (1. - smoothstep(.33 - w, .33, abs(h.z - slats[i].y)));
+          sum += lit * smoothstep(.22, .22 + w * 2., s) * (1. - smoothstep(.98 - w * 2., .98, s)) * max(0., dot(normalize(vN), normalize(d)));
+        }
+        return sum;
+      }
+      #endif
       void main() {
         vec3 light = vC.rgb * vC.rgb * 2.0, c = texture2D(map, vUv).rgb * light;
         c *= vB > .2 ? mix(1., flicker, vB > .45 ? .12 : .8) : 1.;
+        #ifdef SLATS
+        c += (c * 9. + .02) * stripes() * step(vB, .1);
+        #endif
         float a = vC.a * ready;
         if (a > .01) {
           vec3 look = normalize(vP - eye), n = normalize(vN), r = reflect(look, n);
@@ -98,6 +115,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       low: { value: new THREE.Vector3(hallBox[0], 0, hallBox[2]) }, high: { value: new THREE.Vector3(hallBox[1], data.height, hallBox[3]) },
       core: { value: new THREE.Vector3(0, 1.45, (hallBox[2] + hallBox[3]) / 2) },
     };
+    if (data.blinds) hall.place.slats = { value: data.blinds.map(([side, z]) => new THREE.Vector2(side, z)) };
     hall.maps = images.map((image, k) => {
       const map = new THREE.Texture(image);
       Object.assign(map, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: k === 4 || k === 1 ? 4 : 2, needsUpdate: true });
@@ -135,6 +153,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       return [Math.min(ax, bx), Math.max(ax, bx), y0 <= 0 ? -1 : y0, y1, Math.min(az, bz), Math.max(az, bz)];
     });
     if (hall.i === HALL) equip(hall, data);
+    if (data.blinds) smoke(hall, data.blinds);
     root.add(hall.group);
     hall.group.visible = false;
   }
@@ -150,9 +169,10 @@ export function buildCinema({ THREE, CONFIG, world }) {
     hall.maps.forEach(map => map.image.close?.());
     hall.skins.forEach(m => m.dispose());
     hall.shot?.dispose();
+    if (hall.haze) { hall.haze.geometry.dispose(); hall.haze.material.dispose(); }
     if (hall.i === HALL) { show.dispose(); show = null; }
     hall.group.removeFromParent();
-    Object.assign(hall, { state: 'none', group: null, solids: null, place: null, maps: null, skins: null, geometries: null, shot: null });
+    Object.assign(hall, { state: 'none', group: null, solids: null, place: null, maps: null, skins: null, geometries: null, shot: null, haze: null });
   }
   function mirror(hall) {                       // الممر يلقط صورة لنفسه مرة وحدة، ومنها كل انعكاساته
     const room = world.shared.room, shot = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -177,13 +197,38 @@ export function buildCinema({ THREE, CONFIG, world }) {
     hall.place.ready.value = 1;
   }
 
+  function smoke(hall, blinds) {                // دخان ما يبين إلا وين يقطعه الضوء: صفيحة من كل شق
+    const p = [], u = [];
+    for (const [side, z] of blinds) for (let i = 0; i < 13; i += 2) {
+      const y = 1.3 + i * 0.077, x = side * 1.56, far = -side * 1.5, t = (x - far) / side / 0.8, a = z - 0.33, b = z + 0.33;
+      p.push(x, y, a, x, y, b, far, y - t * 0.18, a - t * 0.2, far, y - t * 0.18, a - t * 0.2, x, y, b, far, y - t * 0.18, b - t * 0.2);
+      u.push(0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1);
+    }
+    const sheet = new THREE.BufferGeometry();
+    sheet.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    sheet.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+    hall.haze = new THREE.Mesh(sheet, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; varying vec3 vP; void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `
+        uniform float time; varying vec2 vUv; varying vec3 vP;
+        void main() {
+          float puff = .5 + .3 * sin(vP.x * 4. + time * .35 + sin(vP.z * 3. - time * .2) * 1.6) + .2 * sin(vP.z * 7. + vP.x * 5. - time * .5);
+          gl_FragColor = vec4(vec3(.9, .92, 1.), .075 * puff * (1. - vUv.x * .75) * smoothstep(0., .12, vUv.y) * smoothstep(1., .88, vUv.y));
+        }`,
+    }));
+    hall.haze.frustumCulled = false;
+    hall.group.add(hall.haze);
+  }
+
   // ================= القاعة =================
-  /* على الشاشة: عد تنازلي مثل بداية البكرات، وبعده القمر والباب الأبيض نفسه، حي، من عدسة ما ندري منو ماسكها */
+  /* على الشاشة: عد تنازلي مثل بداية البكرات، وبعده «رحلة إلى القمر» لميلييس (١٩٠٢، ملك عام).
+     ومن يخلص: القمر والباب الأبيض نفسه، حي، من عدسة ما ندري منو ماسكها */
   let show = null;
   function equip(hall, data) {
     const [sx, sy, sz, w, h] = data.screen, [px, py, pz] = data.projector;
-    const picture = new THREE.WebGLRenderTarget(768, 326, { samples: 4, colorSpace: THREE.SRGBColorSpace });
-    const paper = Object.assign(document.createElement('canvas'), { width: 768, height: 326 }), leader = new THREE.CanvasTexture(paper);
+    const picture = new THREE.WebGLRenderTarget(640, 480, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+    const paper = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), leader = new THREE.CanvasTexture(paper);
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
       uniforms: { shot: { value: leader }, moon: { value: 0 }, time: { value: 0 }, flash: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -194,7 +239,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
           float f = floor(time * 18.); vec2 uv = vUv + .0016 * (vec2(hash(vec2(f, 1.)), hash(vec2(f, 2.))) - .5);
           vec3 c = texture2D(shot, uv).rgb;
           if (moon > .5) { c = pow(max(c, 0.) * .5, vec3(1. / 2.2)); float y = dot(c, vec3(.3, .59, .11)); c = mix(vec3(y), c, .35) * vec3(1.06, 1., .88) * 1.12 + .02; }
-          c += (hash(floor(vUv * vec2(520., 220.)) + f * 7.) - .5) * .13; c *= flash * (.94 + .08 * hash(vec2(f, 5.)));
+          c += (hash(floor(vUv * vec2(480., 360.)) + f * 7.) - .5) * .13; c *= flash * (.94 + .08 * hash(vec2(f, 5.)));
           float x = hash(vec2(floor(f / 5.), 8.)); c += .12 * (1. - smoothstep(.0006, .0018, abs(vUv.x - x)));
           vec2 q = abs(vUv - .5) * 2.; c *= 1. - .35 * smoothstep(.5, 1.4, length(q));
           gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
@@ -224,26 +269,46 @@ export function buildCinema({ THREE, CONFIG, world }) {
     }));
     hall.group.add(screen, beam);
     const lens = new THREE.PerspectiveCamera(26, w / h, 0.05, 300), pen = paper.getContext('2d');
-    let clock = 0, drawn = '', since = 1;
+    let clock = 0, drawn = '', since = 1, reel = null, tape = null, gone = false;
+    const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }), LEAD = 5.4, LIVE = 58;
+    video.setAttribute('playsinline', '');      // بلاها سفاري يفتح الفيديو بشاشته هو
+    fetchFilm('cinema/voyage.webm').then(blob => {
+      if (gone) return;
+      reel = video.src = URL.createObjectURL(blob);
+      tape = new THREE.VideoTexture(video);
+      tape.generateMipmaps = false;
+    }).catch(error => console.warn('فيلم ميلييس ما تحمل، يبقى القمر الحي', error));
+    const rolls = () => tape && !video.error && !video.ended && video.readyState > 1;
+    let stage = 'lead', from = 0;
+    const next = to => { stage = to; from = clock; };
     show = {
       swing: 0, clock: () => clock, screen,
-      begin() { clock = 0; },
+      get stage() { return stage; }, video,
+      begin() { clock = 0; next('lead'); video.pause(); if (tape) video.currentTime = 0; },
+      rest() { video.pause(); },
       play(dt, time, watching) {
         clock += dt;
-        const lead = 5.4, turn = 64, t = clock % turn, counting = t < lead, U = screen.material.uniforms;
+        let t = clock - from;
+        const U = screen.material.uniforms;
+        if (stage === 'lead' && t >= LEAD) { next(rolls() ? 'film' : 'live'); t = 0; if (stage === 'live') since = 1; }
+        if (stage === 'film' && (video.ended || video.error)) { next('live'); t = 0; }
+        if (stage === 'live' && t >= LIVE) { next('lead'); t = 0; if (tape) video.currentTime = 0; }
+        if (stage === 'film' && video.paused) video.play().catch(() => next('live')); // المتصفح يمنعه: القمر الحي بداله
         U.time.value = beam.material.uniforms.time.value = calm ? 0 : time;
-        U.flash.value = counting ? 1 : Math.min(1, (t - lead) / 1.2) * Math.min(1, (turn - t) / 1.5);
-        U.moon.value = counting ? 0 : 1;
-        U.shot.value = counting ? leader : picture.texture;
-        if (counting) {
+        const left = stage === 'film' ? video.duration - video.currentTime : LIVE - t;
+        U.flash.value = stage === 'lead' ? 1 : Math.min(1, t / 1.2) * THREE.MathUtils.clamp(left / 1.5, 0, 1);
+        U.moon.value = stage === 'live' ? 1 : 0;
+        U.shot.value = stage === 'lead' ? leader : stage === 'film' ? tape : picture.texture;
+        if (stage === 'lead') {
           const n = Math.max(1, 5 - Math.floor(t)), key = calm ? `${n}` : `${n}${Math.floor(t * 18)}`;
           if (key !== drawn) { drawn = key; count(pen, n, calm ? 0.5 : t % 1); leader.needsUpdate = true; }
           return;
         }
+        if (stage === 'film') return;
         since += dt;
         if (!watching || since < 1 / 18) return;  // الفيلم ١٨ صورة بالثانية، فما نرسم القمر أكثر
         since = 0;
-        const s = (t - lead) / (turn - lead), reach = 4.6 - 3 * s * s * (3 - 2 * s);
+        const s = t / LIVE, reach = 4.6 - 3 * s * s * (3 - 2 * s);
         lens.position.set(0.55 * reach * 0.42, 0.5 - 0.12 * s, reach);
         lens.lookAt(0, 0.33, 0);
         const { shared } = world, target = renderer.getRenderTarget(), hole = shared.room.shut?.(true);
@@ -253,18 +318,18 @@ export function buildCinema({ THREE, CONFIG, world }) {
         renderer.setRenderTarget(target);
         shared.room.shut?.(hole);
       },
-      dispose() { picture.dispose(); leader.dispose(); for (const o of [screen, beam]) { o.geometry.dispose(); o.material.dispose(); } },
+      dispose() { gone = true; video.pause(); video.removeAttribute('src'); video.load(); if (reel) URL.revokeObjectURL(reel); tape?.dispose(); picture.dispose(); leader.dispose(); for (const o of [screen, beam]) { o.geometry.dispose(); o.material.dispose(); } },
     };
   }
   function count(g, n, t) {
-    const [w, h] = [768, 326], x = w / 2, y = h / 2;
+    const [w, h] = [640, 480], x = w / 2, y = h / 2;
     g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#8f8878'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 500, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2); g.fill();
     g.strokeStyle = '#201d18'; g.lineWidth = 3;
     g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
     g.strokeStyle = '#f4efe2'; g.lineWidth = 6;
-    for (const r of [118, 136]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
-    g.fillStyle = '#15130f'; g.font = '700 190px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y + 10);
+    for (const r of [172, 196]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
+    g.fillStyle = '#15130f'; g.font = '700 270px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, x, y + 10);
   }
 
   // ================= الحالة =================
@@ -324,7 +389,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
     set dip(value) { dip = value; },
     holds: visiting,
     get look() { const p = halls[0].place; return p && { env: p.env.value, low: p.low.value, high: p.high.value, core: p.core.value, x: START[0], z: START[1] }; },
-    get state() { return { at, x, z, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, film: film.active, sound: sound.state }; }, // للفحص
+    get state() { return { at, x, z, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, stage: show?.stage, video: show?.video.currentTime ?? 0, film: film.active, sound: sound.state }; }, // للفحص
   };
   function detach() {
     if (!room) return;
@@ -336,7 +401,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
   function tell(sudden) {                       // تبدل العقد: الصورة والشاشة والصوت يتبدلن سوا
     film.set(at < 0 ? null : at, sudden && at >= 0);
     world.shared.film = film;
-    world.shared.age = at < 0 ? null : { index: Math.min(at, 5), year: LOOKS[Math.min(at, 5)].year };
+    world.shared.age = at < 0 ? null : { index: at, year: LOOKS[at].year };
     sound.enter(at, sudden);
   }
 
@@ -367,7 +432,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       if (dark) mirror(dark);
 
       const was = at, now = room.inside && open() && z <= 0.02 ? find(x, z) : -1;
-      if (now !== at) { at = now; tell(was >= 0); if (at === HALL && was >= 0 && show) show.begin(); }
+      if (now !== at) { if (at === HALL) show?.rest(); at = now; tell(was >= 0); if (at === HALL && was >= 0 && show) show.begin(); }
       film.update(dt, time);
       if (at < 0) return dark ? 'view' : false;
 
@@ -375,6 +440,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       flicker.value = calm ? 1 : beat > 1.9 ? 0.35 + 0.5 * Math.abs(Math.sin(time * 47)) : 0.97 + 0.03 * Math.sin(time * 71);
       const [lx, lz] = halls[at].into(x, z);
       sound.move(lx, lz);
+      if (halls[at].haze) halls[at].haze.material.uniforms.time.value = calm ? 0 : time;
       let result = film.moving || (at === HALL ? 'ambient' : false);
       if (at >= HALL - 1 && show) {
         const [hx, hz] = halls[HALL].into(x, z), want = at === HALL && Math.abs(hz + 1.7) < 1.45 && Math.abs(hx) < 1.3 ? 1 : 0, before = show.swing;

@@ -8,7 +8,7 @@ await Promise.all(Object.entries(fonts).map(async ([name, id]) => document.fonts
 const load = f => new Promise((r, no) => { const i = new Image; i.onload = () => r(i); i.onerror = () => no(new Error(f)); i.src = f; });
 window.make = async (era, only) => {
   const images = {};
-  for (const n of WALLS[era]) if (window.real.includes(n === 'seven60' ? 'seven' : n)) images[n === 'seven60' ? 'seven' : n] = await load(`posters/${n === 'seven60' ? 'seven' : n}.img`);
+  for (const n of WALLS[era]) images[n] = await load(`posters/${n}.img`); // ناقص = خطأ واضح. ما نحط بديل مزيف
   const posters = posterAtlas(WALLS[era], images), tex = textures(era);
   window.out = { ...build(era, tex, posters, WALLS[era]), tex: { posters: posters.cv, art: tex.art.cv, floor: tex.floor, wall: tex.wall, ceil: tex.ceil, trim: tex.trim } };
   return { vertices: out.P.length / 15, triangles: out.I.length / 3, lights: out.lights.length / 16, meta: out.meta };

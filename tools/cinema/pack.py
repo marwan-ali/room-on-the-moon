@@ -2,7 +2,7 @@
 import os, sys, json, base64
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); os.chdir(HERE)
-EXPOSURE = [0.62, 0.62, 0.8, 0.85, 0.62, 0.6, 0.95]  # فتحة العدسة لكل عقد
+EXPOSURE = [0.62, 0.6, 0.55, 1.2, 0.85, 1.25, 0.95]  # فتحة العدسة لكل عقد
 for era in [int(a) for a in sys.argv[1:]] or range(7):
     V = np.fromfile(f'P{era}.bin', 'f4').reshape(-1, 15); I = np.fromfile(f'I{era}.bin', 'i4').reshape(-1, 3)
     E = np.fromfile(f'E{era}.bin', 'f4').reshape(-1, 3); K = np.fromfile(f'K{era}.bin', 'u1').astype(bool)

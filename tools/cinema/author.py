@@ -15,8 +15,8 @@ def own(r):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get('CHROME') or None); g = b.new_page()
     g.on('console', lambda m: print(m.text)); g.on('pageerror', lambda e: print('ERR', e))
-    g.route('http://x.test/**', own); real = [f[:-4] for f in os.listdir('posters') if f.endswith('.img')]
-    g.add_init_script(f'window.real={json.dumps(real)}'); g.goto('http://x.test/author.html'); g.wait_for_function('window.ready', timeout=30000)
+    g.route('http://x.test/**', own)
+    g.goto('http://x.test/author.html'); g.wait_for_function('window.ready', timeout=30000)
     for era in ERAS:
         info = g.evaluate('e=>make(e)', era); json.dump(info['meta'], open(f'meta{era}.bin', 'w')); print(era, info['vertices'], info['triangles'], info['lights'])
         for k, t in (('P', 'f4'), ('I', 'i4'), ('A', 'f4'), ('lights', 'f4')):

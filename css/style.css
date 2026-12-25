@@ -9,7 +9,7 @@ canvas{position:fixed;inset:0;display:block;touch-action:none}
 #finder{position:fixed;inset:0;overflow:hidden;pointer-events:none;box-shadow:inset 0 0 90px rgba(0,0,0,.42)}
 #finder[hidden]{display:none}
 #finder .grain{position:absolute;inset:-128px;animation:grain .5s steps(1) infinite}
-#finder[data-age="0"] .grain,#finder[data-age="1"] .grain{opacity:.5}
+#finder[data-age] .grain{opacity:.5}
 canvas.focusing{animation:focus .7s ease-out}
 @keyframes grain{0%{transform:none}20%{transform:translate(41px,-67px)}40%{transform:translate(-83px,29px)}60%{transform:translate(17px,97px)}80%{transform:translate(-59px,-101px)}}
 @keyframes focus{0%{filter:blur(3.5px);transform:scale(1.03)}38%{filter:blur(.6px);transform:scale(1.012)}62%{filter:blur(2.2px);transform:scale(1.022)}100%{filter:blur(0);transform:none}}

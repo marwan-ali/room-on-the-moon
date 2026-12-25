@@ -127,11 +127,22 @@ export function createElevatorSound(volume) {
 
 /* ---------- أصوات السينما ----------
    كلها تتولد: فيلم مكتوم وراء أبواب القاعات، وهمهمة كل عقد (تكييف، نيون، شريط، بكرة). */
-const AIR = [                                  // هواء، نيون، شريط، بكرة (٠ إلى ١)
-  [0.5, 0, 0, 0], [0.55, 0, 0, 0], [0.45, 0.5, 0.15, 0], [0.4, 1, 0.6, 0], [0.4, 0, 0.2, 0.35], [0.35, 0, 0.1, 0.6], [0.2, 0, 0, 1],
+const AIR = [                                  // هواء، نيون، خشخشة، بكرة (٠ إلى ١)
+  [0.4, 0, 0.2, 0.35], [0.35, 0, 0.1, 0.6], [0.3, 0.7, 0, 0.45], [0.25, 0.12, 0.15, 0.5], [0.2, 0, 0.1, 0.6], [0.1, 0, 0.3, 0.85], [0.12, 0, 0.2, 1],
 ];
+/* آلات تعزف وحدها: جوك بوكس الخمسينات، وبيانو الأفلام الصامتة بممر العشرينات وبالقاعة. ألحان من عندنا.
+   كل نغمة: [الضربة، رقم ميدي، الطول، القوة]، والبار ينعاد ويا تبدل الوتر */
+const SPOT = [-1.35, -8];                      // مكان الجوك بوكس والبيانو بممرهم (mid(2) داخل halls.js)
+const TUNES = {
+  2: { beat: 60 / 84, chords: [[48, 'M'], [45, 'm'], [53, 'M'], [55, 'M']], wave: 'triangle',
+    bar: (root, third, n) => [...[0, 1, 2, 3].map(b => [b, root, 0.9, 0.5]), ...Array.from({ length: 12 }, (_, i) => [i / 3, root + 12 + [0, third, 7][i % 3], 0.25, 0.22]), ...[[0, 24 + 7], [1.5, 24 + third], [2, 24 + 7], [3, 24 + (n % 2 ? 12 : 9)]].map(([b, k]) => [b, root + k, 0.9, 0.3])] },
+  5: { beat: 60 / 132, chords: [[45, 'm'], [45, 'm'], [50, 'm'], [45, 'm'], [40, 'M'], [45, 'm'], [40, 'M'], [45, 'm']], wave: 'triangle',
+    bar: (root, third, n) => [[0, root - 12, 0.5, 0.5], [2, root - 5, 0.5, 0.45], ...[1, 3].flatMap(b => [0, third, 7].map(k => [b, root + 12 + k, 0.3, 0.2])),
+      ...[[[0, 7], [0.5, 8], [1, 7], [1.5, third], [2, 0], [3, 7]], [[0, 12], [0.75, 11], [1, 12], [2, 7], [2.5, third], [3, 0]]][n % 2].map(([b, k]) => [b, root + 24 + k, 0.45, 0.34])] },
+};
+TUNES[6] = TUNES[5];
 export function createCinemaSound(volume) {
-  let ctx, master, noise, films, timer, lanes = [], era = -1, near = 0, disposed = false;
+  let ctx, master, noise, films, band, timer, player, due = 0, bars = 0, lanes = [], era = -1, near = 0, close = 0, disposed = false;
   const hush = () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume(); };
   document.addEventListener('visibilitychange', hush);
   const gain = (value, to) => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
@@ -160,7 +171,9 @@ export function createCinemaSound(volume) {
     loop(filter('lowpass', 420, 0.5, gain(0.1, reel)));
     lanes = [air, neon, tape, reel];
     films = gain(0, filter('lowpass', 210, 0.6, master)); // جدار بينك وبين الفيلم
+    band = gain(0, filter('lowpass', 2600, 0.4, master));
     timer = setInterval(scene, 2600);
+    player = setInterval(perform, 200);
     enter(era, false);
   }
   function scene() {                           // لقطة من فيلم ما نشوفه: وتر طويل، أو ضربات، أو حچي مكتوم
@@ -183,6 +196,20 @@ export function createCinemaSound(volume) {
       g.gain.linearRampToValueAtTime(0, now + 2.5); s.start(now); s.stop(now + 2.6);
     }
   }
+  function perform() {                         // نحضّر البار الجاي قبل وقته بشوية
+    const tune = TUNES[era];
+    if (!ctx || !tune || document.hidden || ctx.state !== 'running') return;
+    if (due < ctx.currentTime) due = ctx.currentTime + 0.1;
+    if (due > ctx.currentTime + 0.5) return;
+    const [root, kind] = tune.chords[bars % tune.chords.length];
+    for (const [b, midi, length, loud] of tune.bar(root, kind === 'm' ? 3 : 4, bars)) note(due + b * tune.beat + Math.random() * 0.008, midi, length * tune.beat, loud, tune.wave);
+    due += 4 * tune.beat; bars++;
+  }
+  function note(when, midi, length, loud, type) {
+    const f = 440 * 2 ** ((midi - 69) / 12), g = gain(0, band);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(loud * 0.3, when + 0.006); g.gain.exponentialRampToValueAtTime(1e-4, when + length + 0.5);
+    for (const [k, off] of [[1, 0], [1, 7], [2, -4]]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f * k; o.detune.value = off; o.connect(k > 1 ? gain(0.3, g) : g); o.start(when); o.stop(when + length + 0.55); } // وترين مو متساويين: بيانو صالة قديم
+  }
   function thump(when, f, loud, to = films) {
     const o = ctx.createOscillator(), g = gain(0, to);
     o.frequency.setValueAtTime(f, when); o.frequency.exponentialRampToValueAtTime(f * 0.45, when + 0.3);
@@ -190,27 +217,32 @@ export function createCinemaSound(volume) {
     o.connect(g); o.start(when); o.stop(when + 0.65);
   }
   function enter(index, sudden) {
-    era = index;
+    era = index; bars = 0;
     if (!ctx) return;
     const now = ctx.currentTime;
     lanes.forEach((lane, k) => lane.gain.setTargetAtTime(era < 0 ? 0 : AIR[era][k], now, 0.25));
     level();
-    if (!sudden || era < 0) return;            // القطع: شريط ينشد، أو فيلم ينقطع
-    const s = ctx.createBufferSource(), film = era > 3, band = filter('bandpass', film ? 900 : 3200, 0.7, gain(0.5, master)), g = gain(0.5, band);
+    if (!sudden || era < 0) return;            // القطع: فيلم ينقطع
+    const s = ctx.createBufferSource(), tear = filter('bandpass', 900, 0.7, gain(0.5, master)), g = gain(0.5, tear);
     s.buffer = noise; s.connect(g);
-    band.frequency.exponentialRampToValueAtTime(film ? 160 : 500, now + 0.4);
+    tear.frequency.exponentialRampToValueAtTime(160, now + 0.4);
     g.gain.exponentialRampToValueAtTime(1e-3, now + 0.42); s.start(now); s.stop(now + 0.45);
-    if (film) for (let i = 0; i < 6; i++) thump(now + i * 0.045, 190, 0.2, master);
+    for (let i = 0; i < 6; i++) thump(now + i * 0.045, 190, 0.2, master);
   }
-  function level() { if (ctx) films.gain.setTargetAtTime(era < 0 ? 0 : era === 6 ? 0.5 : 0.3 + near * 0.75, ctx.currentTime, 0.2); }
+  function level() {
+    if (!ctx) return;
+    films.gain.setTargetAtTime(era < 0 || era === 6 ? 0 : (0.3 + near * 0.75) * (era === 5 ? 0.3 : 1), ctx.currentTime, 0.2); // أفلام العشرينات بلا صوت
+    band.gain.setTargetAtTime(!TUNES[era] ? 0 : era === 6 ? 0.55 : 0.08 + 0.6 * close, ctx.currentTime, 0.2);
+  }
   return {
     unlock, enter,
     move(x, z) {                               // قرب باب قاعة الصوت يعلى
       const d = Math.min(Math.hypot(x + 1.6, z + 4.85), Math.hypot(x - 1.6, z + 9.05)), now = Math.max(0, 1 - d / 3.2);
-      if (Math.abs(now - near) > 0.04) { near = now; level(); }
+      const by = Math.max(0, 1 - Math.hypot(x - SPOT[0], z - SPOT[1]) / 7) ** 1.6;
+      if (Math.abs(now - near) > 0.04 || Math.abs(by - close) > 0.03) { near = now; close = by; level(); }
     },
     creak() { if (ctx) { const now = ctx.currentTime; thump(now, 120, 0.35, master); const s = ctx.createBufferSource(), g = gain(0.1, filter('bandpass', 480, 1.2, master)); s.buffer = noise; s.connect(g); g.gain.linearRampToValueAtTime(0, now + 0.8); s.start(now); s.stop(now + 0.85); } },
-    get state() { return { context: ctx?.state, era, films: films?.gain.value }; },
-    dispose() { disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
+    get state() { return { context: ctx?.state, era, films: films?.gain.value, band: band?.gain.value, bars }; },
+    dispose() { disposed = true; clearInterval(timer); clearInterval(player); document.removeEventListener('visibilitychange', hush); ctx?.close(); },
   };
 }
