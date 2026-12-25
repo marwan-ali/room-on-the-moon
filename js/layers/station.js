@@ -86,7 +86,8 @@ export function buildStation({ THREE, CONFIG, world, assets }) {
           float metal = smoothstep(.6, .8, a), base = mix(.02 + a * .10, a, metal), f = base + (1. - base) * pow(1. - clamp(-dot(look, n), 0., 1.), 5.) * mix(min(1., a * 1.3), 1., metal);
           vec3 tone = c / max(max(c.r, c.g), max(c.b, .02));
           float here = mix(1., clamp(dot(c, vec3(.5)) * 3. + .1, 0., 1.), .85); // مكان مظلم ما يعكس ضوا مو عنده
-          c = mix(c, textureLod(env, hit, (1. - a) * 4.6).rgb * mix(vec3(1.), tone, metal) * here, f);
+          float brushed = step(vB, -1.); f *= 1. - .5 * brushed; // ستيل القطار مفروك بالفرشاة: يلمع بلا ما يصير مراية
+          c = mix(c, textureLod(env, hit, (1. - a) * 4.6 + brushed * 3.2).rgb * mix(vec3(1.), tone, metal) * here, f);
         }
         c *= smoothstep(62., 30., abs(vP.z));   // النفق يبلع كل شي
         vec3 shown = mix(c * 12.92, 1.055 * pow(max(c, 0.), vec3(1. / 2.4)) - .055, step(.0031308, c));

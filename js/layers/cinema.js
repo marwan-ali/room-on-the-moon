@@ -166,7 +166,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       swing: 0, pivot,
       get turn() { return room.group.rotation.y + hall.heading + Math.PI; },
       get spot() { hall.group.updateWorldMatrix(true, false); return corner.set(dx - 0.02, 0, dz).applyMatrix4(hall.group.matrixWorld).clone(); },
-      get hole() { return area(dx - 0.24, dx - 0.012, 0, dh + 0.012, dz - dw / 2 - 0.012, dz + dw / 2 + 0.012); },
+      get hole() { return area(dx - 0.24, dx - 0.012, 0.005, dh + 0.012, dz - dw / 2 - 0.012, dz + dw / 2 + 0.012); },
       get leaf() { return swingOpen() ? area(dx - 0.05, dx + 0.6, 0, dh, dz - dw / 2, dz + dw * 1.5) : area(dx - 0.06, dx + 0.1, 0, dh, dz - dw / 2, dz + dw / 2); },
       get near() { const [lx, lz] = hall.into(x, z); return at === HALL && Math.hypot(lx - dx, lz - dz) < 2.6; },
       shut: [dx - 0.1, dx, 0, dh, dz - dw / 2, dz + dw / 2],
