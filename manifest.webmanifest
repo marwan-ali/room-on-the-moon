@@ -1,0 +1,21 @@
+{
+  "id": "/room-on-the-moon/",
+  "name": "غرفة على القمر",
+  "short_name": "غرفة على القمر",
+  "description": "باب أبيض واقف على سطح القمر، ووراه غرفة، ومصعد، وسينما ترجع بالزمن.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "categories": ["games"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

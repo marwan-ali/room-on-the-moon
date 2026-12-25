@@ -17,7 +17,7 @@ python3 -m http.server 8000                      # تشغيل
 cd tools && npm install && pip install -r requirements.txt   # مرة وحدة، للأدوات بس
 python3 -m playwright install chromium           # أو: export CHROME=/path/to/chrome
 python3 tools/test/walk.py                       # جولة كاملة، الصور في tools/test/out/all.png
-python3 tools/test/lift.py                       # جولة المصعد (رقم بعدها = كم طابق)، الصور في tools/test/out/lift.png
+python3 tools/test/lift.py                       # جولة المصعد (رقم بعدها = كم طابق، والأصل ٢)، الصور في tools/test/out/lift.png
 python3 tools/test/cinema.py                     # جولة السينما مشياً. أرقام بعدها (٠-٦) = تصوير هالممرات بس، الصور out/cinema-*.png
 python3 tools/elevator/music.py                  # موسيقى المصعد (ثواني)
 tools/moon/build.sh                              # القمر والأرض (حوالي ٧٥ ثانية بنواتين)
@@ -56,6 +56,7 @@ tools/cinema/build.sh 16 3                       # السينما: ١٦ شعاع
 - **الظلال:** لا ترجع `VSMShadowMap`. تنعيمها چان ياخذ حوالي ٩٥٪ من وقت الإطار.
 - **الجودة التلقائية:** تنزل الدقة أثناء الحركة وترجع كاملة عند الوقوف، وكاميرا اليد هي التبرير الفني لهذا.
 - **النشر والحفظ:** الرابط ينشر من `main`، وگيت‌هاب يحفظ الملفات ١٠ دقائق بالمتصفح. `sw.js` يسأل عن بصمة كل ملف بكل زيارة حتى يوصل الجديد فوراً. لا تشيله.
+- **تطبيق ينثبت:** `manifest.webmanifest` وأيقوناته `assets/icon-*.png` (لقطة من اللعبة، `tools/icon.py`).
 - **الشاشة نظيفة:** زر الزوم وحده يبقى أثناء اللعب، بطلب صاحب المشروع. لا تضيف أزراراً ولا كتابة. التفاعل باللمس على الشي نفسه عن طريق خطاف `tap(ray)`، وأزرار الطبقات بس ويا `?dev`.
 - **شاشة البداية (`openStart` داخل `ui.js`):** لمسة «ابدأ» شرط المتصفح لملء الشاشة، وبيها مصادر الصور، وهي شرط الرخص. شوف `CREDITS.md`.
 

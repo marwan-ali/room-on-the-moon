@@ -1,11 +1,11 @@
 """جولة المصعد: يدخل الغرفة، يفتح الخزانة، يركب، ينزل، يصعد، يطلع. الصور داخل out/lift.png
-الرقم = كم طابق ينزل (الأصل ١ حتى يخلص بسرعة)."""
+الرقم = كم طابق ينزل (الأصل ٢: بطابق واحد يوصل قبل ما نلمس اللوحة بالطريق)."""
 import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
 from touch import start,touch,DOOR,CLOSET,PLATE
-FLOORS=int(sys.argv[1]) if len(sys.argv)>1 else 1
+FLOORS=int(sys.argv[1]) if len(sys.argv)>1 else 2
 shots=[];bad=[]
 def check(ok,what):
     print('ok ' if ok else 'BAD',what); ok or bad.append(what)
