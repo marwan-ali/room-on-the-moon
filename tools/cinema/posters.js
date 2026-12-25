@@ -202,7 +202,7 @@ export function posterAtlas(list, images) {     // ٤ أعمدة، كل خلية
     if (real && !(name in DESIGNS)) {
       const k = Math.max(W / real.width, H / real.height), wide = real.width / real.height;
       g.imageSmoothingQuality = 'high';
-      if (wide > 0.56 && wide < 0.79) g.drawImage(real, (W - real.width * k) / 2, (H - real.height * k) / 2, real.width * k, real.height * k); // نسبته قريبة: قص طفيف
+      if (wide > 0.6 && wide < 0.74) g.drawImage(real, (W - real.width * k) / 2, (H - real.height * k) / 2, real.width * k, real.height * k); // نسبته قريبة: قص طفيف
       else { g.filter = 'blur(26px) brightness(.55)'; g.drawImage(real, (W - real.width * k) / 2, (H - real.height * k) / 2, real.width * k, real.height * k); g.filter = 'none'; const q = Math.min(W / real.width, H / real.height); g.drawImage(real, (W - real.width * q) / 2, (H - real.height * q) / 2, real.width * q, real.height * q); }
     } else {
       seed = 11 + i * 77;

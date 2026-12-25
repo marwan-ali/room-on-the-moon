@@ -23,11 +23,11 @@ WANT = {
     'cleopatra': 'Cleopatra poster.jpg', 'marooned': 'Marooned 1969 poster.jpg',
 }
 def get(url):
-    for _ in range(40):
+    for _ in range(200):
         try: return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'poster-license-check/1.0'}), timeout=40).read()
         except urllib.error.HTTPError as e:
             if e.code != 429: raise
-            time.sleep(max(150, int(e.headers.get('Retry-After') or 10)))
+            time.sleep(max(10, int(e.headers.get('Retry-After') or 10)) + 2)
     raise SystemExit('الموقع يرفض الطلبات، جرب بعدين')
 def query(**k): return json.loads(get(API + urllib.parse.urlencode(dict(k, format='json', action='query'))))
 plain = lambda s: re.sub(r'\s+', ' ', html.unescape(re.sub('<[^>]+>', '', s or ''))).strip()
@@ -51,6 +51,6 @@ for key, name in WANT.items():
         thumb = f"{folder.replace('/commons/', '/commons/thumb/')}/{file}/{960 if i['width'] > 960 else 500}px-{file}"
         try: data = get(thumb)
         except OSError as error: print(key, error, flush=True); continue
-        open(path, 'wb').write(data); time.sleep(10)
+        open(path, 'wb').write(data); time.sleep(5)
     print(key, licence, i['width'], i['height'], os.path.getsize(path), flush=True)
 json.dump(credits, open(OUT + 'credits.json', 'w'), ensure_ascii=False, indent=1); print('DONE', len(credits))
