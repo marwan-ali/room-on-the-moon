@@ -9,11 +9,8 @@ export function buildHandcam({ THREE, CONFIG, world }) {
   const finder = document.createElement('div');
   finder.id = 'finder';
   finder.setAttribute('aria-hidden', 'true');
-  finder.innerHTML = '<i class="grain"></i><b class="rec"><s></s>REC <span></span></b><b class="tape">SP <u><u></u></u></b>'
-    + '<b class="date"></b><b class="lens">W <em><em></em></em> T <span></span></b><i class="af"></i>';
-  canvas.after(finder);                        // تحت الأزرار، فوق الصورة
-  const counter = finder.querySelector('.rec span'), date = finder.querySelector('.date'), af = finder.querySelector('.af');
-  const lens = finder.querySelector('.lens'), knob = lens.querySelector('em em'), power = lens.querySelector('span');
+  finder.innerHTML = '<i class="grain"></i>';
+  canvas.after(finder);
 
   const noise = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
   const pen = noise.getContext('2d'), pixels = pen.createImageData(128, 128);
@@ -25,71 +22,41 @@ export function buildHandcam({ THREE, CONFIG, world }) {
   finder.querySelector('.grain').style.backgroundImage = `url(${noise.toDataURL()})`;
 
   let age = null;                              // عقد المكان الي احنا بيه، من طبقة السينما
-  const begin = new Date(...C.start).getTime(), started = performance.now();
-  const two = n => String(Math.floor(n)).padStart(2, '0');
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-  function tick() {
-    const seconds = (performance.now() - started) / 1000, now = new Date(begin + seconds * 1000), h = now.getHours();
-    counter.textContent = `${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}`;
-    date.textContent = `${months[now.getMonth()]} ${now.getDate()} ${age ? age.year : now.getFullYear()}  ${h < 12 ? 'AM' : 'PM'} ${h % 12 || 12}:${two(now.getMinutes())}`;
-  }
-  tick();
-  const timer = setInterval(tick, 500);
 
-  // ---- الزوم: موتور ناعم، بالأزرار أو بقرصة إصبعين يمين الشاشة أو عجلة الماوس أو Z و X ----
-  const full = Math.log(C.zoom.max), events = new AbortController();
+  // ---- الزوم: زر واحد يدور على الدرجات، والعدسة تنزلق بينهن. والحاسبة إلها العجلة وZ وX ----
+  const events = new AbortController();
   const on = (target, type, fn, options) => target.addEventListener(type, fn, { signal: events.signal, ...options });
-  let level = 0, motor = 0, wanted = null;     // level لوغاريتمي: ٠ = واسع، full = أقصى تقريب
-  const held = new Set();
-  const nudge = amount => { wanted = THREE.MathUtils.clamp((wanted ?? level) + amount, 0, full); };
-  const rocker = Object.assign(document.createElement('div'), { id: 'zoom' });
-  for (const [label, text, sign] of [['قرّب', '+', 1], ['بعّد', '−', -1]]) {
-    const button = Object.assign(document.createElement('button'), { textContent: text });
-    button.setAttribute('aria-label', label);
-    on(button, 'pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); held.add(sign); wanted = null; document.getElementById('hint')?.setAttribute('hidden', ''); });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) on(button, type, () => held.delete(sign));
-    on(button, 'contextmenu', e => e.preventDefault());
-    on(button, 'click', e => { if (!e.detail) nudge(sign * 0.4); }); // من لوحة المفاتيح
-    rocker.append(button);
+  let step = 0, level = 0;                     // level لوغاريتمي، حتى الانزلاق يبين متساوي
+  const button = Object.assign(document.createElement('button'), { id: 'zoom', dir: 'ltr' });
+  document.body.append(button);
+  function choose(next) {
+    step = THREE.MathUtils.clamp(next, 0, C.zoom.length - 1);
+    button.textContent = `${C.zoom[step]}×`;
+    button.setAttribute('aria-label', `الزوم ${C.zoom[step]}`);
   }
-  document.body.append(rocker);
-  on(canvas, 'wheel', e => { e.preventDefault(); nudge(-Math.sign(e.deltaY) * 0.18); }, { passive: false });
-  const zoomKeys = { KeyZ: 1, KeyX: -1 };
-  on(window, 'keydown', e => { if (zoomKeys[e.code]) { held.add(zoomKeys[e.code]); wanted = null; } });
-  on(window, 'keyup', e => held.delete(zoomKeys[e.code]));
-  on(window, 'blur', () => held.clear());
-  const fingers = new Map();
-  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  on(canvas, 'pointerdown', e => { if (e.pointerType === 'touch' && e.clientX >= innerWidth / 2) fingers.set(e.pointerId, [e.clientX, e.clientY]); });
-  on(canvas, 'pointermove', e => {
-    if (!fingers.has(e.pointerId)) return;
-    const pinching = fingers.size === 2, was = pinching ? spread() : 0;
-    fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pinching && was > 10) nudge(Math.log(spread() / was) * 1.3);
-  });
-  for (const type of ['pointerup', 'pointercancel']) on(canvas, type, e => fingers.delete(e.pointerId));
+  choose(0);
+  on(button, 'click', e => { choose((step + 1) % C.zoom.length); if (e.detail) button.blur(); });
+  on(button, 'contextmenu', e => e.preventDefault());
+  let wheeled = 0;
+  on(canvas, 'wheel', e => {
+    e.preventDefault();
+    if (e.timeStamp - wheeled < 180) return;   // لوح اللمس يرسل عشرات الحركات بسحبة وحدة
+    wheeled = e.timeStamp;
+    choose(step - Math.sign(e.deltaY));
+  }, { passive: false });
+  on(window, 'keydown', e => { if (!e.repeat) { if (e.code === 'KeyZ') choose(step + 1); if (e.code === 'KeyX') choose(step - 1); } });
 
   function runZoom(dt) {                       // يرجع true إذا تحركت العدسة
-    const push = (held.has(1) ? 1 : 0) - (held.has(-1) ? 1 : 0);
-    motor += (push * full / C.zoom.seconds - motor) * (1 - Math.exp(-9 * dt));
-    if (Math.abs(motor) < 0.01) motor = 0;
-    const before = level;
-    level += motor * dt;
-    if (wanted !== null) {
-      level += (wanted - level) * (1 - Math.exp(-10 * dt));
-      if (Math.abs(wanted - level) < 0.002) { level = wanted; wanted = null; }
-    }
-    level = THREE.MathUtils.clamp(level, 0, full);
-    if (level === before) return false;
+    const goal = Math.log(C.zoom[step]);
+    if (level === goal) return false;
+    level += (goal - level) * (1 - Math.exp(-6 * dt));
+    if (Math.abs(goal - level) < 0.002) level = goal;
     show();
     return true;
   }
   function show() {
-    const zoom = Math.exp(level);
-    world.camera.zoom = zoom;
+    world.camera.zoom = Math.exp(level);
     world.camera.updateProjectionMatrix();
-    knob.style.left = `${level / full * 100}%`;
-    power.textContent = `${zoom.toFixed(1)}×`;
   }
   show();
 
@@ -100,15 +67,14 @@ export function buildHandcam({ THREE, CONFIG, world }) {
   return {
     update(dt) {
       const off = world.controls.enabled;      // كاميرا الدوران من فوق: بلا شاشة تصوير ولا زوم
-      finder.hidden = rocker.hidden = off;
+      finder.hidden = button.hidden = off;
       const next = world.shared.age ?? null;
-      if (next?.index !== age?.index) {        // كل عقد إله كاميرته: شاشتها تتبدل وياه
+      if (next?.index !== age?.index) {        // كل عقد إله كاميرته: حبيباتها تتبدل وياه
         age = next;
         age ? finder.dataset.age = age.index : delete finder.dataset.age;
-        tick();
       }
       if (off) {
-        if (level) { level = motor = 0; wanted = null; show(); return 'view'; }
+        if (level) { level = 0; choose(0); show(); return 'view'; }
         return false;
       }
       return runZoom(dt) ? 'view' : false;
@@ -116,7 +82,6 @@ export function buildHandcam({ THREE, CONFIG, world }) {
     focus(sharp) {
       if (calm) return;
       canvas.classList.toggle('focusing', sharp);
-      af.classList.toggle('locked', sharp);
     },
     // speed بمقياس الإنسان (م/ث)، impact سرعة الهبوط، gravity نسبة لجاذبية الأرض
     rig({ dt, time, speed, grounded, impact, gravity, targetYaw, targetPitch }) {
@@ -154,9 +119,8 @@ export function buildHandcam({ THREE, CONFIG, world }) {
       };
     },
     dispose() {
-      clearInterval(timer);
       events.abort();
-      rocker.remove();
+      button.remove();
       world.camera.zoom = 1;
       world.camera.updateProjectionMatrix();
       finder.remove();

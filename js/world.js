@@ -99,6 +99,7 @@ export function createWorld(THREE, OrbitControls) {
     setRatio(moving);
   }
 
+  const ray = new THREE.Raycaster();
   const world = {
     THREE, scene, camera, controls, renderer, sun, invalidate,
     gravity: 0,
@@ -125,6 +126,11 @@ export function createWorld(THREE, OrbitControls) {
     rig() {
       for (const { hooks } of active.values()) if (hooks.rig) return hooks.rig;
       return null;
+    },
+    tap(x, y) {                                // لمسة على الصورة (من -١ إلى ١): أول طبقة إلها شي بهالمكان تاخذها
+      ray.setFromCamera(new THREE.Vector2(x, y), camera);
+      for (const { hooks } of active.values()) if (hooks.tap?.(ray)) return true;
+      return false;
     },
     currentGravity: () => world.enclosure()?.gravity ?? world.gravity,
     floorAt(x, z) {                            // أعلى أرض غير مستوية بهذي النقطة

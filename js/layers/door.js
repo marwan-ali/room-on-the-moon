@@ -198,15 +198,12 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
   let side = 1, inside = false;                // side: الجهة التي دخل أو ينظر منها اللاعب
   const corner = new THREE.Vector3();
 
-  const button = Object.assign(document.createElement('button'), { id: 'act', hidden: true });
-  document.body.append(button);
+  let usable = false;                          // هل الباب قريب ومو محجوز لملحق
   const toggle = () => {
-    if (button.hidden || !ready) return;
-    if (wantOpen && Math.abs(camera.position.z) < 0.12) return; // لا ينسد على اللاعب
-    wantOpen = !wantOpen;
+    if (failed || wantOpen && Math.abs(camera.position.z) < 0.12) return; // لا ينسد على اللاعب
+    wantOpen = !wantOpen;                      // إذا الغرفة بعدها تتحمل، ينفتح وحده لما تخلص
   };
-  button.onclick = e => { toggle(); if (e.detail) button.blur(); };
-  const onKey = e => { if (e.code === 'KeyE' && !e.repeat) toggle(); };
+  const onKey = e => { if (e.code === 'KeyE' && !e.repeat && usable) toggle(); };
   addEventListener('keydown', onKey);
 
   const place = (x0, x1, y0, y1, z0, z1) => {  // صندوق من مقياس الغرفة إلى مقياس العالم
@@ -314,15 +311,13 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       const distance = Math.hypot(camera.position.x, camera.position.z);
       const walking = !world.controls.enabled;
       const before = open;
-      const target = wantOpen ? 1 : 0;
+      const target = wantOpen && ready ? 1 : 0;
       open += THREE.MathUtils.clamp(target - open, -dt / D.swing, dt / D.swing);
       const changing = before !== open;
 
       const at = world.shared.room.local(camera.position.x, camera.position.z);
-      const claimed = inside && [...annexes].some(a => a.claims(...at)); // زر واحد بكل مرة
-      button.hidden = !(walking && (inside || distance < 0.8)) || claimed;
-      const label = failed ? 'الغرفة ما تحملت' : !ready ? 'الغرفة تتحمل…' : wantOpen ? 'سد الباب' : 'افتح الباب';
-      if (button.textContent !== label) button.textContent = label;
+      const claimed = inside && [...annexes].some(a => a.claims(...at)); // مفتاح E لشي واحد بكل مرة
+      usable = walking && (inside || distance < 0.8) && !claimed;
 
       if (changing) shape();
       solids.length = 0;
@@ -330,6 +325,13 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
       if (inside || open > 0) swim(time);
       if (changing) return true;
       return inside || open > 0 ? 'ambient' : false; // السمك وحده يتحرك
+    },
+    tap(ray) {
+      const p = camera.position;
+      if (inside ? holder(...world.shared.room.local(p.x, p.z)) : Math.hypot(p.x, p.z) > 1.2) return false;
+      const hit = ray.ray.intersectsBox(place(-half - trim, half + trim, 0, D.height + trim, -jamb, jamb)) || ray.intersectObject(swing, true).length > 0;
+      if (hit) toggle();
+      return hit;
     },
     enclosure() {
       if (!inside) return null;
@@ -346,7 +348,6 @@ export function buildDoor({ THREE, group, material, CONFIG, world }) {
     dispose() {
       disposed = true;
       world.shared.room = null;
-      button.remove();
       removeEventListener('keydown', onKey);
       textures.forEach(t => t.dispose());
       for (const scene of [roomScene, maskScene]) scene.traverse(o => {

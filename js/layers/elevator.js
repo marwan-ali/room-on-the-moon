@@ -607,11 +607,12 @@ export function buildElevator({ THREE, CONFIG, world }) {
     },
   };
 
-  // ---- الزر ----
-  const button = Object.assign(document.createElement('button'), { id: 'lift', hidden: true });
-  document.body.append(button);
+  // ---- اللمس ومفتاح E ----
+  let usable = false;                          // داخل الغرفة أو المقصورة والمصعد واقف
+  const closetBox = new THREE.Box3(V(CLOSET0 - 0.08, 0, -0.35), V(CLOSET1 + 0.08, 2.15, 0.1));
+  const plateBox = new THREE.Box3().setFromCenterAndSize(V(plate.x, plate.y, plate.z), V(plate.w + 0.2, plate.h + 0.3, 0.12)); // أوسع من اللوحة: الإصبع مو دقيق
+  const local = new THREE.Ray(), back = new THREE.Matrix4();
   const press = () => {
-    if (button.hidden) return;
     sound.unlock();
     if (within() && z > 0.2) { ride(travel ? 0 : E.floors); return; }
     if (wantCloset && z > -0.3 - body) return; // لا تنسد عليه
@@ -622,8 +623,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
       if (world.shared.cinema) world.shared.cinema.want = true; // القاع يتحمل واللاعب بعده فوق
     }
   };
-  button.onclick = e => { press(); if (e.detail) button.blur(); };
-  const onKey = e => { if (e.code === 'KeyE' && !e.repeat) press(); };
+  const onKey = e => { if (e.code === 'KeyE' && !e.repeat && usable && annex.claims(x, z)) press(); };
   addEventListener('keydown', onKey);
   function ride(floor) {
     if (riding) return;
@@ -660,7 +660,7 @@ export function buildElevator({ THREE, CONFIG, world }) {
     update(dt) {
       const current = world.shared.room;
       if (room !== current) detach();
-      if (!current?.ready) { button.hidden = true; return false; }
+      if (!current?.ready) { usable = false; return false; }
       if (!room) attach();
       const { camera } = world;
       [x, z] = room.local(camera.position.x, camera.position.z);
@@ -729,19 +729,23 @@ export function buildElevator({ THREE, CONFIG, world }) {
       sound.motor(run);
 
       const cabin = aboard && z > 0.2;
-      button.hidden = world.controls.enabled || away || !room.inside || riding || !annex.claims(x, z) || (cabin && !(armed === false || travel));
-      const label = cabin ? (travel ? 'اصعد' : 'انزل') : wantCloset ? 'سد الخزانة' : 'افتح الخزانة';
-      if (button.textContent !== label) button.textContent = label;
+      usable = !world.controls.enabled && !away && room.inside && !riding && !(cabin && armed && !travel);
 
       if ([closet, doors, travel, power.value].every((v, i) => v === before[i]) && !speed) return false;
       pose();
       return 'view';
     },
+    tap(ray) {
+      if (!usable) return false;
+      local.copy(ray.ray).applyMatrix4(back.copy(room.group.matrixWorld).invert());
+      const hit = local.intersectsBox(within() && z > 0.2 ? plateBox : closetBox);
+      if (hit) press();
+      return hit;
+    },
     dispose() {
       detach();
       world.shared.elevator = null;
       sound.dispose();
-      button.remove();
       removeEventListener('keydown', onKey);
       trash.forEach(thing => thing.dispose());
     },

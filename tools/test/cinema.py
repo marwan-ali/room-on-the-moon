@@ -4,6 +4,7 @@ import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
+from touch import start,touch,DOOR,CLOSET,PLATE
 ONLY=[int(a) for a in sys.argv[1:]]
 shots=[];bad=[]
 def check(ok,what):
@@ -17,16 +18,16 @@ with sync_playwright() as p:
     # طابق واحد، ومصعد أسرع؛ ومفتاح للفحص ينقل اللاعب
     g.route('http://x.test/js/config.js',lambda r:r.fulfill(content_type='text/javascript',body=re.sub(r'floors: \d+','floors: 1',open('../../js/config.js').read())))
     g.route('http://x.test/js/layers/player.js',lambda r:r.fulfill(content_type='text/javascript',body=open('../../js/layers/player.js').read().replace('  spawn();\n\n  return','  spawn();\n  window.jumpTo=(x,z,a,q=0)=>{pos.x=x;pos.z=z;vel.set(0,0,0);yaw=a;pitch=q;changed=true;};\n\n  return')))
-    g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready',timeout=60000)
+    g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready',timeout=60000); start(g)
     k=.5/1.75; st=lambda:g.evaluate('world.shared.cinema.state')
     def S(n): g.screenshot(path=f'out/cinema-{n}.png'); shots.append(n)
     def until(cond,t=60000):
         try: g.wait_for_function(cond,timeout=t); return True
         except Exception: print('timeout',cond,st(),g.evaluate('world.shared.elevator.state')); bad.append(cond); return False
     def jump(x,z,a=0,q=0): g.evaluate(f'jumpTo({x*k},{z*k},{a},{q})')
-    jump(0,1.6); g.wait_for_timeout(300); g.tap('#act'); g.wait_for_timeout(1600)
+    jump(0,1.6); g.wait_for_timeout(300); touch(g,DOOR); g.wait_for_timeout(1600)
     jump(0,.4); g.wait_for_timeout(200); g.keyboard.down('KeyW'); until('world.shared.room.inside',20000); g.keyboard.up('KeyW')
-    jump(1.6,-.9,math.pi); g.wait_for_timeout(500); g.tap('#lift'); until('world.shared.elevator.state.doors===1'); jump(1.65,.95); g.wait_for_timeout(300)
+    jump(1.6,-.9,math.pi); g.wait_for_timeout(500); touch(g,CLOSET); until('world.shared.elevator.state.doors===1'); jump(1.65,.95); g.wait_for_timeout(300)
     until('world.shared.elevator.state.travel>2.3',120000); S('arriving')
     until('world.shared.elevator.state.landed&&world.shared.elevator.state.doors===1',120000); S('landed'); check(st()['states'][0]=='ready','أول ممر جاهز')
     T=[0,1,-1,-1,1,1,-1]; halls=[]; h=0; x,z=1.65,-1.6

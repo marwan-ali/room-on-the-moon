@@ -32,22 +32,11 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
   // ---- الإدخال ----
   const events = new AbortController();        // إلغاء واحد يفصل كل المستمعين
   const on = (target, type, fn) => target.addEventListener(type, fn, { signal: events.signal });
-  const add = (tag, id, props = {}) => {
-    const el = Object.assign(document.createElement(tag), { id, ...props });
-    document.body.append(el);
-    return el;
-  };
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const stick = add('div', 'stick', { hidden: true, innerHTML: '<i></i>' });
-  const jump = add('button', 'jump', { hidden: !touch, textContent: 'اقفز' });
-  const hint = add('p', 'hint', { textContent: touch
-    ? 'يسار الشاشة للمشي، ويمينها للنظر'
-    : 'WASD للمشي، الماوس للنظر، Shift للركض، Space للقفز، E للباب، العجلة للزوم' });
-
   const keys = new Set();
   const move = { id: null, x0: 0, y0: 0, x: 0, y: 0 };
   const looks = new Map();
-  let wantJump = false;
+  const presses = new Map();                   // مكان ووقت كل ضغطة، حتى نميز اللمسة من السحبة
+  let wantJump = false, tapped = -1e4;
 
   function look(dx, dy) {
     const speed = H.lookSpeed / camera.zoom;   // كلما قرّبت العدسة، صارت اللفة أدق
@@ -56,25 +45,22 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
     changed = true;
   }
   on(canvas, 'pointerdown', e => {
-    hint.hidden = true;
+    presses.set(e.pointerId, [e.clientX, e.clientY, performance.now()]);
     canvas.setPointerCapture(e.pointerId);
     if (e.pointerType === 'mouse') {
       try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* يبقى السحب بالماوس */ }
     }
     if (e.pointerType !== 'mouse' && e.clientX < innerWidth / 2 && move.id === null) {
       Object.assign(move, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 });
-      stick.style.left = `${e.clientX}px`;
-      stick.style.top = `${e.clientY}px`;
-      stick.firstChild.style.transform = '';
-      stick.hidden = false;
     } else looks.set(e.pointerId, [e.clientX, e.clientY]);
   });
   on(canvas, 'pointermove', e => {
+    const from = presses.get(e.pointerId);
+    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 12) presses.delete(e.pointerId); // صارت سحبة، حتى لو رجعت لمكانها
     if (e.pointerId === move.id) {
       let x = (e.clientX - move.x0) / 56, y = (e.clientY - move.y0) / 56;
       const length = Math.max(1, Math.hypot(x, y));
       move.x = x /= length; move.y = y /= length;
-      stick.firstChild.style.transform = `translate(${x * 56}px,${y * 56}px)`;
     } else if (document.pointerLockElement === canvas) look(e.movementX * 0.5, e.movementY * 0.5);
     else if (looks.has(e.pointerId)) {
       const [x, y] = looks.get(e.pointerId);
@@ -83,17 +69,25 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
     }
   });
   const release = e => {
+    presses.delete(e.pointerId);
     looks.delete(e.pointerId);
-    if (e.pointerId === move.id) { Object.assign(move, { id: null, x: 0, y: 0 }); stick.hidden = true; }
+    if (e.pointerId === move.id) { Object.assign(move, { id: null, x: 0, y: 0 }); }
   };
-  on(canvas, 'pointerup', release);
+  on(canvas, 'pointerup', e => {
+    const [x, y, since] = presses.get(e.pointerId) ?? [], now = performance.now();
+    if (now - since < 300) {                   // لمسة، مو سحبة
+      const locked = document.pointerLockElement === canvas; // الماوس المقفول يأشر على نص الشاشة
+      if (world.tap(locked ? 0 : x / innerWidth * 2 - 1, locked ? 0 : 1 - y / innerHeight * 2)) tapped = -1e4;
+      else if (e.pointerType === 'mouse' || now - tapped > 350) tapped = now;
+      else { wantJump = true; tapped = -1e4; }
+    }
+    release(e);
+  });
   on(canvas, 'pointercancel', release);
-  on(jump, 'pointerdown', e => { e.preventDefault(); wantJump = true; hint.hidden = true; });
   on(window, 'keydown', e => {
     if (e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); if (!e.repeat) wantJump = true; }
     if (e.code.startsWith('Arrow')) e.preventDefault();
     keys.add(e.code);
-    hint.hidden = true;
   });
   on(window, 'keyup', e => keys.delete(e.code));
   on(window, 'blur', () => keys.clear());
@@ -207,7 +201,6 @@ export function buildPlayer({ THREE, group, material, CONFIG, world }) {
     dispose() {
       events.abort();
       if (document.pointerLockElement === canvas) document.exitPointerLock();
-      [stick, jump, hint].forEach(el => el.remove());
       world.useOrbit(true);
     },
   };

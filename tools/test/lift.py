@@ -4,6 +4,7 @@ import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
+from touch import start,touch,DOOR,CLOSET,PLATE
 FLOORS=int(sys.argv[1]) if len(sys.argv)>1 else 1
 shots=[];bad=[]
 def check(ok,what):
@@ -17,7 +18,7 @@ with sync_playwright() as p:
     g.route('http://x.test/**',lambda r:r.fulfill(path='../../'+(r.request.url.split('test/')[1] or 'index.html')))
     # عدد الطوابق يتغير بالملف نفسه: أول تحميل لازم يشتغل وحده، بلا إطفاء وتشغيل
     g.route('http://x.test/js/config.js',lambda r:r.fulfill(content_type='text/javascript',body=re.sub(r'floors: \d+',f'floors: {FLOORS}',open('../../js/config.js').read())))
-    g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready||/ما اشتغل/.test(msg.textContent)',timeout=60000)
+    g.goto('http://x.test/'); g.wait_for_function('window.world?.shared.room?.ready||/ما اشتغل/.test(msg.textContent)',timeout=60000); start(g)
     g.evaluate("world.toggle('cinema')")          # السينما إلها فحصها (cinema.py)، وهنا نفحص المصعد وحده وجدار قاعه
     d=c.new_cdp_session(g); st=lambda:g.evaluate('world.shared.elevator.state')
     def S(n): g.screenshot(path=f'out/lift-{n}.png'); shots.append(n)
@@ -29,28 +30,26 @@ with sync_playwright() as p:
         dx=(math.remainder(cur-yaw,2*math.pi))/.005
         while abs(dx)>1:
             s=max(-90,min(90,dx))
-            for t,q in(('touchStart',[{'x':295,'y':400}]),('touchMove',[{'x':295+s,'y':400}]),('touchEnd',[])): d.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':q})
+            for t,q in(('touchStart',[{'x':295,'y':400}]),('touchMove',[{'x':295+s,'y':430}]),('touchMove',[{'x':295+s,'y':400}]),('touchEnd',[])): d.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':q})
             dx-=s
         g.wait_for_timeout(500)
     def go(x,z,near=.05):                       # يمشي إلى نقطة بمقياس العالم
         px,pz=g.evaluate('[world.camera.position.x,world.camera.position.z]'); face(math.atan2(px-x,pz-z)); g.keyboard.down('KeyW')
         dx,dz=x-px,z-pz; until(f'(world.camera.position.x-({x}))*({dx})+(world.camera.position.z-({z}))*({dz})>-{near*math.hypot(dx,dz)}',25000); g.keyboard.up('KeyW'); g.wait_for_timeout(300)
     k=.5/1.75
-    go(0,.72); go(0,.5); g.tap('#act'); g.wait_for_timeout(1800); go(0,-.3)
+    go(0,.72); go(0,.5); touch(g,DOOR); g.wait_for_timeout(1800); go(0,-.3)
     go(1.6*k,-1.15*k); face(math.pi); S('closet')
-    check(g.evaluate("lift.textContent==='افتح الخزانة'&&act.hidden"),'زر الخزانة وحده ظاهر')
-    g.tap('#lift'); g.wait_for_timeout(700); S('folding'); until('world.shared.elevator.state.doors>.35'); S('opening'); until('world.shared.elevator.state.doors===1'); S('open')
+    touch(g,CLOSET); g.wait_for_timeout(700); S('folding'); until('world.shared.elevator.state.doors>.35'); S('opening'); until('world.shared.elevator.state.doors===1'); S('open')
     check(not st()['sound']['playing'],'الموسيقى ساكتة قبل الركوب')
     go(1.65*k,.95*k); S('inside'); face(0); until('world.shared.elevator.state.riding'); S('closing')
     until('world.shared.elevator.state.speed>.5'); g.wait_for_timeout(1500); s=st(); print(s); check(s['sound']['playing'] and s['sound']['gain']>.3 and s['sound']['context']=='running','الموسيقى تشتغل بالنزول'); S('down'); print('رسم المقصورة',g.evaluate('({calls:world.renderer.info.render.calls,triangles:world.renderer.info.render.triangles})'))
-    check(g.evaluate('lift.hidden&&act.hidden'),'ما اكو أزرار أثناء النزول')
-    face(-.62); g.evaluate('world.camera.zoom=2.6;world.camera.updateProjectionMatrix()'); g.wait_for_timeout(900); S('plate'); g.evaluate('world.camera.zoom=1;world.camera.updateProjectionMatrix()'); face(1.57); S('left'); face(-1.2); S('paper'); face(3.14); S('back'); face(0)
+    face(-.62); touch(g,PLATE); g.evaluate('world.camera.zoom=2.6;world.camera.updateProjectionMatrix()'); g.wait_for_timeout(900); S('plate'); g.evaluate('world.camera.zoom=1;world.camera.updateProjectionMatrix()'); face(1.57); S('left'); face(-1.2); S('paper'); face(3.14); S('back'); face(0)
     until('!world.shared.elevator.state.speed&&world.shared.elevator.state.doors===1',200000); S('bottom'); s=st(); check(s['travel']==FLOORS*3.4,'وصل للقاع')
     z0=s['z']; g.keyboard.down('KeyW'); g.wait_for_timeout(1500); g.keyboard.up('KeyW'); check(st()['z']>.3,'جدار البئر يمنع المرور')
-    g.wait_for_timeout(300); g.tap('#lift'); go(1.65*k,1.0*k) ; face(0)
+    g.wait_for_timeout(300); go(1.65*k,1.1*k); face(-.62); touch(g,PLATE); until('world.shared.elevator.state.riding'); go(1.65*k,1.0*k) ; face(0)
     until('!world.shared.elevator.state.travel&&world.shared.elevator.state.doors===1',200000); S('top'); g.wait_for_timeout(2500)
     check(not st()['riding'],'ما يرجع ينزل وحده'); go(1.6*k,-1.1*k); g.wait_for_timeout(600); check(not st()['sound']['playing'],'الموسيقى توقف بالطلعة')
-    face(math.pi); g.tap('#lift'); until('world.shared.elevator.state.closet===0'); S('closed')
+    face(math.pi); touch(g,CLOSET); until('world.shared.elevator.state.closet===0'); S('closed')
     g.evaluate("world.toggle('elevator')"); g.wait_for_timeout(500); g.evaluate("world.toggle('elevator')"); g.wait_for_timeout(500); check(st()['closet']==0,'إطفاء وتشغيل الطبقة')
     b.close()
 o=Image.new('RGB',(7*330,-(-len(shots)//7)*645))
