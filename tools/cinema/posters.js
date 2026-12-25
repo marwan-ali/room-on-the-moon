@@ -8,7 +8,7 @@ export const WALLS = [
   ['singin', 'godzilla', 'vertigo', 'somelike', 'lagoon', 'roman', 'forbidden', 'rebel', 'sunset', 'fifty'],
   ['falcon', 'casablanca', 'kane', 'indemnity', 'wonderful', 'cat', 'notorious', 'dictator', 'laura', 'past'],
   ['oz', 'frankenstein', 'wind', 'kong', 'dracula', 'modern', 'city', 'bride', 'freaks', 'mummy'],
-  ['metropolis', 'phantom', 'potemkin', 'gold', 'lost', 'sherlock', 'wings', 'kid', 'jazz', 'benhur'],
+  ['phantom', 'metropolis', 'potemkin', 'gold', 'lost', 'sherlock', 'wings', 'kid', 'jazz', 'benhur'],
   ['voyage'],
 ];
 
