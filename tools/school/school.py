@@ -34,8 +34,10 @@ def wall(S, x, z, dx, dz, L, y0, y1, holes=(), bands=((9, CREAM, 0.),), dens=30,
         a = max(a, b)
 def reveal(S, x, z, dx, dz, h, t=T, c=WHITE, floor=True, dens=24):   # سماكة الفتحة
     u0, u1, v0, v1 = h; nx, nz = -dz, dx; P = lambda u, v, d: V(x + dx * u - nx * d, v, z + dz * u - nz * d)
-    for (o, a, b) in ((P(u0, v0, t), P(u0, v0, 0) - P(u0, v0, t), V(0, v1 - v0, 0)), (P(u1, v0, 0), P(u1, v0, t) - P(u1, v0, 0), V(0, v1 - v0, 0)), (P(u0, v1, t), P(u0, v1, 0) - P(u0, v1, t), P(u1, v1, 0) - P(u0, v1, 0))): S.quad(o, a, b, 1, dens=dens, c=c)
+    for (o, a, b) in ((P(u0, v0, 0), P(u0, v0, t) - P(u0, v0, 0), V(0, v1 - v0, 0)), (P(u1, v0, t), P(u1, v0, 0) - P(u1, v0, t), V(0, v1 - v0, 0)), (P(u0, v1, t), P(u1, v1, t) - P(u0, v1, t), P(u0, v1, 0) - P(u0, v1, t))): S.quad(o, a, b, 1, dens=dens, c=c)
     if floor: S.quad(P(u0, v0, 0), P(u1, v0, 0) - P(u0, v0, 0), P(u0, v0, t) - P(u0, v0, 0), 4 if v0 > .1 else 3, dens=dens, c='#cfc8b8' if v0 > .1 else '#ffffff')
+def dark(S, x, z, dx, dz, h, t):                # ظلمة ورا الباب والشباك المقفول، حتى ما تبين السما من الشگوگ
+    u0, u1, v0, v1 = h; e = .02; S.quad((x + dx * (u0 - e) + dz * t, v0 - e, z + dz * (u0 - e) - dx * t), (dx * (u1 - u0 + 2 * e), 0, dz * (u1 - u0 + 2 * e)), (0, v1 - v0 + 2 * e, 0), 4, res=9, c='#0b0d0d')
 def bars(S, x, z, dx, dz, h, blind=0, rnd=None, c=METAL):   # شباك حديد بمشبك. blind: ٠ مفتوح للهوا، ١ جام مصبوغ وظلمة وراه
     u0, u1, v0, v1 = h; W, H = u1 - u0, v1 - v0; ry = math.atan2(-dz, dx)
     with S.push(x + dx * u0, v0, z + dz * u0, ry):
@@ -152,7 +154,7 @@ def build(rects):
         for h, (z, r) in zip(hs, P[s]):
             reveal(S, x0, z0, 0, dz, h, .2, floor=True)
             if r == 'teachers': S.box(s * PASS - .0, DH + .28, z, .02, .22, .62, .003, c='#2b2b28', faces=dict(R=r)); S.box(-PASS - .1, DH + .035, z, .14, .07, DW + .13, .006, c='#59636a', gl=.2); [S.box(-PASS - .1, DH / 2, z + t, .14, DH, .07, .006, c='#59636a', gl=.2) for t in (-DW / 2 - .03, DW / 2 + .03)]
-            else: door(S, x0, z0, 0, dz, h[0], '#7a5a3a', r=r)
+            else: door(S, x0, z0, 0, dz, h[0], '#7a5a3a', r=r); dark(S, x0, z0, 0, dz, h, .2)
         S.solids.append([*sorted((s * PASS, s * WING)), 0, 9, 0, DEEP + .3])
     with S.push(PASS - .012, 1.55, 3.9, -math.pi / 2): box(0, 0, 0, 1.36, .98, .03, .008, c='#4f3622', faces=dict(F='notices'))
     with S.push(-PASS + .006, 2.72, 3.9, math.pi / 2): q((-1.15, -.16, 0), (2.3, 0, 0), (0, .30, 0), 0, 'slogan1', res=.4)
@@ -165,7 +167,7 @@ def build(rects):
     # ---- حائط الضلع الوسط على الطرمة ----
     for s in (-1, 1):
         a, b = (-WING, -PASS) if s < 0 else (PASS, WING); L = b - a; hs = [(a0, a0 + 2.2, 1.2, 2.45) for a0 in ((1.6, 5.2, 8.8) if s < 0 else (1.5, 5.1, 8.7))]
-        wall(S, b, 0, -1, 0, L, 0, TOP, [(L - y, L - x, c, d) for x, y, c, d in hs], B, 32); [(reveal(S, b, 0, -1, 0, (L - h[1], L - h[0], h[2], h[3]), .14, dens=14), bars(S, b, 0, -1, 0, (L - h[1], L - h[0], h[2], h[3]), 1, rnd)) for h in hs]
+        wall(S, b, 0, -1, 0, L, 0, TOP, [(L - y, L - x, c, d) for x, y, c, d in hs], B, 32); [(reveal(S, b, 0, -1, 0, (L - h[1], L - h[0], h[2], h[3]), .16, dens=14), dark(S, b, 0, -1, 0, (L - h[1], L - h[0], h[2], h[3]), .16), bars(S, b, 0, -1, 0, (L - h[1], L - h[0], h[2], h[3]), 1, rnd)) for h in hs]
     with S.push(8.8, 2.86, -.012, math.pi): q((-1.7, -.2, 0), (3.4, 0, 0), (0, .42, 0), 0, 'slogan2', res=.5)
     # ---- جناحين: حيطان الصفوف ----
     keys = {v: k for k, v in OPEN.items()}; names = iter(range(9))
@@ -180,6 +182,7 @@ def build(rects):
         wall(S, *O, L, 0, TOP, G, B, 32)
         for g, h in zip(G, holes):
             key, i = h[4], h[5]; reveal(S, *O, g, T if key else .16, dens=26 if key else 14)
+            if not key: dark(S, *O, g, .16)
             if i == 0:
                 r = 'sports' if key == 'gym' else f'class{next(names)}'
                 if s > 0: door(S, *O, g[0], METAL, r=r) if not key else ajar(S, x, h[0], s, r)
@@ -196,15 +199,15 @@ def build(rects):
     # ---- عمدان وروافد ----
     def column(x, z): q0 = .23; [wall(S, x + dx, z + dz, ax, az, .46, -DROP, 2.92, (), ((1.1, GREEN, .15), (9, CREAM, 0)), 26) for dx, dz, ax, az in ((-q0, q0, 1, 0), (q0, -q0, -1, 0), (q0, q0, 0, -1), (-q0, -q0, 0, 1))]; S.solids.append([x - q0, x + q0, -1, 9, z - q0, z + q0])
     zs = [-3 - i * 3.55 for i in range(11)]
-    for s in (-1, 1): [column(s * (YARD + .23), z - .23 if i == 0 else z) for i, z in enumerate(zs)]
-    for x in (-8.6, -5.4, -2.9, 2.9, 5.4, 8.6): column(x, -2.77)
+    for s in (-1, 1): [column(s * (YARD + .22), z - .22 if i == 0 else z) for i, z in enumerate(zs)]
+    for x in (-8.6, -5.4, -2.9, 2.9, 5.4, 8.6): column(x, -2.78)   # طالع سنتيم عن حافة الطرمة: إذا انطبقن ينخبز أسود
     E = END - .0; f = lambda *a, **k: q(*a, 1, **{**dict(dens=20, c='#e8dcbc'), **k})
     for s in (-1, 1):                           # واجهة السگف على الساحة، وداخلها، وجوّاها
         x = s * YARD; L = -3 - E
-        if s < 0: f((x, 2.92, -3), (0, 0, -L), (0, ROOF - 2.92, 0)); f((x - .46, 2.92, E), (0, 0, L), (0, TOP - 2.92, 0), dens=16); f((x - .46, 2.92, E), (.46, 0, 0), (0, 0, L), dens=14)
-        else: f((x, 2.92, E), (0, 0, L), (0, ROOF - 2.92, 0)); f((x + .46, 2.92, -3), (0, 0, -L), (0, TOP - 2.92, 0), dens=16); f((x, 2.92, E), (.46, 0, 0), (0, 0, L), dens=14)
+        if s < 0: f((x, 2.92, -3), (0, 0, -L), (0, ROOF - 2.92, 0)); f((x - .46, 2.92, E), (0, 0, L + .46), (0, TOP - 2.92, 0), dens=16); f((x - .46, 2.92, E), (.46, 0, 0), (0, 0, L + .46), dens=14)
+        else: f((x, 2.92, E), (0, 0, L), (0, ROOF - 2.92, 0)); f((x + .46, 2.92, -2.54), (0, 0, -L - .46), (0, TOP - 2.92, 0), dens=16); f((x, 2.92, E), (.46, 0, 0), (0, 0, L + .46), dens=14)
         S.long(x + s * .1, ROOF + .04, (E - 3) / 2, .34, .08, L, .01, c='#cbbf9f')
-    f((YARD, 2.92, -3), (-2 * YARD, 0, 0), (0, ROOF - 2.92, 0)); f((-YARD, 2.92, -2.54), (2 * YARD, 0, 0), (0, TOP - 2.92, 0), dens=16); f((-YARD, 2.92, -3), (2 * YARD, 0, 0), (0, 0, .46), dens=14); [box(-11 + i * 2, ROOF + .04, -2.9, 2, .08, .34, .01, c='#cbbf9f') for i in range(12)]
+    f((YARD, 2.92, -3), (-2 * YARD, 0, 0), (0, ROOF - 2.92, 0)); f((-YARD - .46, 2.92, -2.54), (2 * YARD + .92, 0, 0), (0, TOP - 2.92, 0), dens=16); f((-YARD, 2.92, -3), (2 * YARD, 0, 0), (0, 0, .46), dens=14); [box(-11 + i * 2, ROOF + .04, -2.9, 2, .08, .34, .01, c='#cbbf9f') for i in range(12)]
     for x in (-YARD, YARD):               # مزاريب
         z = -3.3; S.tube([(x - (.05 if x > 0 else -.05), 3.0, z), (x - (.05 if x > 0 else -.05), .05, z)], .045, 8, c='#8b8f86', gl=.2)
     # حافة الطرمة ودرجتها
@@ -217,7 +220,7 @@ def build(rects):
         if s < 0: wall(S, -OUT - .3, E, 0, 1, L, -DROP, ROOF, [(L - b, L - a, c, d) for a, b, c, d in W], ((9, '#fff', 0),), 10, 5)
         else: wall(S, OUT + .3, DEEP, 0, -1, L, -DROP, ROOF, W, ((9, '#fff', 0),), 10, 5)
         x0, x1 = sorted((s * WING, s * (OUT + .3))); q((x1, -DROP, E), (x0 - x1, 0, 0), (0, ROOF + DROP, 0), 5, dens=20)
-        xa, xb = sorted((s * YARD, s * WING)); q((xb, TOP, E), (xa - xb, 0, 0), (0, ROOF - TOP, 0), 1, dens=12, c='#e8dcbc')
+        xa, xb = sorted((s * YARD, s * WING)); q((xb, TOP, E), (xa - xb, 0, 0), (0, ROOF - TOP, 0), 1, dens=12, c='#e8dcbc'); q((YARD + .46 if s > 0 else -YARD, 2.92, E), (-.46, 0, 0), (0, TOP - 2.92, 0), 1, dens=12, c='#e8dcbc')   # نهاية الجسر
         for k in range(5):                       # الي ورا شبابيك المقفول ظلمة
             if (s, k) in keys: continue
             z1 = -3.6 - k * ROOM; [box(s * (OUT + .2), 1.95, z1 - (a + b) / 2, .04, 1.3, 2.1, .004, c='#20282a') for a, b in ((1, 3), (3.8, 5.8))]
@@ -229,6 +232,7 @@ def build(rects):
         q((x, -DROP, FRONT if s < 0 else FAR), (0, 0, s * Q), (0, FENCE + DROP, 0), 5, dens=8); S.long(x, FENCE + .03, (FRONT + FAR) / 2, .3, .07, Q, .01, c='#b5a98c', step=6); S.solids.append([*sorted((x, x + s)), -1, 9, FAR, FRONT])
     q((-SIDE, -DROP, FAR), (2 * SIDE, 0, 0), (0, FENCE + DROP, 0), 5, dens=20); [box(-SIDE + 2.5 + i * 5, FENCE + .03, FAR, 5, .07, .3, .01, c='#b5a98c') for i in range(10)]; S.solids.append([-SIDE, SIDE, -1, 9, FAR - 1, FAR])
     q((-SIDE, -DROP, END - .8), (2 * SIDE, 0, 0), (0, 0, FAR - END + .8), 2, dens=14, c='#d6c6a4')                                   # الضلع المفتوح: تراب مدكوك فوگ صبة
+    for x in (-SIDE, YARD): q((x, -DROP, END), (SIDE - YARD, 0, 0), (0, 0, -.8), 2, dens=14, c='#d6c6a4')      # يكمل الأرض يم نهاية الجناحين
     # الواجهة الأمامية من ورا المشبك
     q((-SIDE, -DROP, FRONT), (2 * SIDE, 0, 0), (0, 0, DEEP - FRONT), 2, dens=9, c='#d6c6a4'); q((SIDE, -DROP, FRONT), (-2 * SIDE, 0, 0), (0, FENCE + DROP, 0), 5, dens=12); box(0, .85, FRONT - .05, 3.6, 2.0, .06, .01, c='#42605a', gl=.2); [box(x, .85, FRONT - .1, .06, 2.0, .06, .006, c='#36504b') for x in (-1.8, -.9, 0, .9, 1.8)]
     [box(s * 1.98, 1.15, FRONT - .1, .34, 2.6, .34, .02, 1, c=CREAM) for s in (-1, 1)]
@@ -242,7 +246,7 @@ def build(rects):
     # حوض الحنفيات عند السياج البعيد، والحمامات
     box(-6, .22, FAR + .42, 6, .1, .6, .02, c='#b9ae95'); box(-6, .02, FAR + .42, 5.8, .34, .45, .02, c='#a89d84'); box(-6, .32, FAR + .70, 6, .12, .06, .01, c='#b9ae95'); S.tube([(-8.9, .95, FAR + .08), (-3.1, .95, FAR + .08)], .022, 8, c='#8b8f86', gl=.3); S.solids.append([-9, -3, -1, 1, FAR, FAR + .75])
     for i in range(7): x = -8.6 + i * .87; S.tube([(x, .95, FAR + .08), (x, .95, FAR + .20), (x, .87, FAR + .20)], .013, 7, bend=.03, c='#b59a55', gl=.5); S.box(x, .985, FAR + .15, .05, .012, .014, .003, c='#b59a55')
-    x0, x1, z0, z1 = 15, 23, FAR + .0, FAR + 3.2; wall(S, x0, z1, 1, 0, 8, -DROP, 2.9, (), ((1.1, GREEN, .1), (9, CREAM, 0)), 22); wall(S, x0, z0, 0, 1, 3.2, -DROP, 2.9, (), ((1.1, GREEN, .1), (9, CREAM, 0)), 18); box((x0 + x1) / 2, 2.95, (z0 + z1) / 2, 8.3, .14, 3.5, .02, c='#b5a98c'); S.solids.append([x0, SIDE, -1, 9, z0, z1])
+    x0, x1, z0, z1 = 15, 23, FAR + .0, FAR + 3.2; wall(S, x0, z1, 1, 0, SIDE - x0, -DROP, 2.9, (), ((1.1, GREEN, .1), (9, CREAM, 0)), 22); wall(S, x0, z0, 0, 1, 3.2, -DROP, 2.9, (), ((1.1, GREEN, .1), (9, CREAM, 0)), 18); box((x0 + SIDE) / 2, 2.95, (z0 + z1) / 2, SIDE - x0 + .3, .14, 3.5, .02, c='#b5a98c'); S.solids.append([x0, SIDE, -1, 9, z0, z1])
     for i in range(3):
         with S.push(x0 + 1.2 + i * 2.4, -DROP, z1 + .02): S.box(.45, 1.0, 0, .9, 2.0, .04, .006, c='#4f7067', gl=.2); S.box(.45, 2.35, 0, .6, .3, .03, .005, c='#20282a'); S.box(.8, 1.0, .03, .1, .03, .03, .004, c='#a39c88')
     # حانوت مسدود بطرف الطرمة، ومصطبتين

@@ -1,4 +1,4 @@
-import { fetchAsset, fetchFilm } from '../assets.js';
+import { fetchAsset, fetchFilm, stash } from '../assets.js';
 import { createFilm, LOOKS } from '../film.js';
 import { createCinemaSound } from '../sound.js';
 
@@ -100,6 +100,46 @@ export function buildCinema({ THREE, CONFIG, world }) {
       hall.retry = performance.now() + 4000;    // شبكة الموبايل تقطع: نجرب بعد شوية
       console.warn(`ممر السينما ${hall.i} ما تحمل`, error);
     }
+  }
+  // نت الموبايل أبطأ من المشي: ننزّل باقي الممرات والفيلم واحد واحد من لحظة المصعد، حتى ما يوصل اللاعب قبلها
+  const later = halls.slice(2).flatMap(h => [`cinema/${h.i}.json`, ...PARTS.map(p => `cinema/${h.i}-${p}.jpg`)]).concat('cinema/voyage.webm');
+  let fetching = false, pause = 0;
+  function ahead() {
+    if (fetching || !later.length || performance.now() < pause) return;
+    const hall = halls[+later[0].match(/\/(\d)/)?.[1]];
+    if (hall && hall.state !== 'none') { later.shift(); return; } // نزل بالطريق العادي
+    fetching = true;
+    stash(later[0]).then(() => { later.shift(); }, () => { pause = performance.now() + 4000; }).finally(() => { fetching = false; });
+  }
+  // ستارة تسد الفتحة إذا الي وراها بعده ما وصل، وترتفع من يجهز. بدونها يبين سواد
+  const drape = new THREE.Mesh(new THREE.PlaneGeometry(2 * HALF - 0.2, 2.56).translate(0, -1.28, 0), new THREE.ShaderMaterial({
+    uniforms: { raw },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float raw; varying vec2 vUv;
+      void main() {
+        float x = vUv.x * 62. + sin(vUv.x * 19.) * 1.3 + sin(vUv.y * 2. + vUv.x * 31.) * .25, fold = .5 + .5 * sin(x);
+        vec3 c = mix(vec3(.16, .02, .03), vec3(.74, .12, .13), fold * fold) * (.55 + .45 * smoothstep(0., .8, vUv.y));
+        c = mix(c, vec3(.62, .45, .18) * (.6 + .4 * fold), smoothstep(.045, .04, vUv.y));
+        gl_FragColor = vec4(raw > .5 ? c * c : c, 1.);
+      }`,
+  }));
+  let lifted = 0;                               // ٠ نازلة، ١ مرفوعة
+  root.add(drape);
+  drape.visible = false;
+  function hang(dt) {
+    const hall = halls[at], next = halls[at + 1], was = drape.visible, before = lifted;
+    if (!next || hall.state !== 'ready') { drape.visible = false; return false; }
+    if (drape.userData.at !== at) {
+      drape.userData.at = at;
+      const [px, pz] = hall.out(0, END + 0.06);
+      drape.position.set(px, 2.52, pz);
+      drape.rotation.y = hall.heading;
+      lifted = next.state === 'ready' ? 1 : 0;
+    }
+    if (next.state === 'ready' && next.place.ready.value) lifted = Math.min(1, lifted + dt / 1.2);
+    drape.scale.y = 1 - lifted * lifted * (3 - 2 * lifted) || 0.001;
+    drape.visible = lifted < 1;
+    return was !== drape.visible || before !== lifted;
   }
   function raise(hall, data, images) {
     const bin = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0)).buffer, n = data.vertices;
@@ -383,7 +423,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       for (const k of [at - 1, at]) {           // بوابة ممر بعده يتحمل: خط ما ينعبر، أحسن من فراغ
         const next = halls[k === at ? k + 1 : k];
         if (k < 0 || !next || next.state === 'ready') continue;
-        const [ax, az] = halls[k].out(-HALF, END - 0.05), [bx, bz] = halls[k].out(HALF, END + 0.05);
+        const [ax, az] = halls[k].out(-HALF, END - 0.05), [bx, bz] = halls[k].out(HALF, END + (k === at ? 0.9 : 0.05)); // يوگف قبل الستارة بخطوة، حتى يشوفها
         list.push([Math.min(ax, bx), Math.max(ax, bx), -1, 4, Math.min(az, bz), Math.max(az, bz)]);
       }
       return list;
@@ -417,7 +457,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
     get side() { return at === HALL && halls[HALL].state === 'ready' ? side : null; },
     leave() { show?.rest(); at = -1; tell(false); }, // طلع من باب المحطة، والقاعة بعدها بالذاكرة لحد ما يروح القطار
     get look() { const p = halls[0].place; return p && { env: p.env.value, low: p.low.value, high: p.high.value, core: p.core.value, x: START[0], z: START[1] }; },
-    get state() { return { at, x, z, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, stage: show?.stage, video: show?.video.currentTime ?? 0, film: film.active, sound: sound.state }; }, // للفحص
+    get state() { return { at, x, z, drape: lifted, left: later.length, states: halls.map(h => h.state), swing: show?.swing ?? 0, clock: show?.clock() ?? 0, stage: show?.stage, video: show?.video.currentTime ?? 0, film: film.active, sound: sound.state }; }, // للفحص
   };
   function detach() {
     if (!room) return;
@@ -454,6 +494,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
         load(hall).finally(() => { busy = false; });
         break;
       }
+      if (wanted.length && !busy) ahead();
       let dark = null;
       if (at >= 0) for (const hall of halls) if (hall.i && hall.state === 'ready' && Math.abs(hall.i - at) > (at === HALL ? 1 : 2)) raze(hall); // الأول يبقى: ستيل المصعد يعكسه
       for (const hall of halls) if (hall.state === 'ready' && !hall.place.ready.value) dark ??= hall;
@@ -469,7 +510,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       const [lx, lz] = halls[at].into(x, z);
       sound.move(lx, lz);
       if (halls[at].haze) halls[at].haze.material.uniforms.time.value = calm ? 0 : time;
-      let result = film.moving || (at === HALL ? 'ambient' : false);
+      let result = hang(dt) ? 'view' : film.moving || (at === HALL ? 'ambient' : false);
       if (at >= HALL - 1 && show) {
         const [hx, hz] = halls[HALL].into(x, z), want = at === HALL && Math.abs(hz + 1.7) < 1.45 && Math.abs(hx) < 1.3 ? 1 : 0, before = show.swing;
         show.swing = THREE.MathUtils.clamp(show.swing + (want ? dt / 0.9 : -dt / 1.6), 0, 1);
@@ -491,6 +532,7 @@ export function buildCinema({ THREE, CONFIG, world }) {
       removeEventListener('pointerdown', unlock);
       removeEventListener('keydown', unlock);
       for (const hall of halls) if (hall.group) raze(hall);
+      drape.geometry.dispose(); drape.material.dispose();
       film.dispose();
       sound.dispose();
     },

@@ -69,7 +69,7 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
   root.add(dome);
 
   // ================= التحميل =================
-  let state = 'none', retry = 0, disposed = false, data, courts, courtLight = { value: null }, bags, roll, net, leaf, walls = [], act = 0;
+  let state = 'none', retry = 0, disposed = false, data, courts, courtLight = { value: null }, bags, roll, net, leaf, shut, walls = [], act = 0;
   async function load() {
     state = 'loading';
     try { const got = await loadSchool(); if (!disposed) raise(got); }
@@ -93,6 +93,8 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
     leaf.position.set(place.door[0] - 0.1, 0, place.door[2] + place.wide / 2);
     leaf.rotation.y = Math.PI / 2;
     add(place.leaf, plain, leaf);
+    const behind = new THREE.Mesh(keep(new THREE.PlaneGeometry(1.1, 2.2)), keep(new THREE.MeshBasicMaterial({ color: 0x050606 }))); // بعد ما ينسد: ظلمة ورا شگوگ الدفة
+    behind.rotation.y = Math.PI / 2; behind.position.set(place.door[0] - 0.2, 1.05, place.door[2]); shut = behind; root.add(behind);
     weave();
     sound.voices(laughs);
     stageOf(0);
@@ -152,7 +154,7 @@ export function buildSchool({ THREE, CONFIG, world, assets }) {
   const seen = new Set(), exit = () => world.shared.station?.exit;
   const portal = keep(createPortal(THREE, world));
   const draw = () => { shared.eye.value.copy(local()); renderer.render(scene, camera); };
-  function hinge() { leaf.rotation.y = Math.PI / 2 - swing * 1.75; }
+  function hinge() { leaf.rotation.y = Math.PI / 2 - swing * 1.75; shut.visible = !swing; }
   function crossing() {                         // احنا بالدرج، والمدرسة تبين من الفتحة
     const door = exit();
     if (!swing) { door.draw(); return; }

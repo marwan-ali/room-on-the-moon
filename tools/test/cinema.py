@@ -1,11 +1,12 @@
 """جولة السينما: من المصعد إلى القاعة مشياً، وصورة من كل عقد. الصور داخل out/cinema.png
-رقم من ٠ إلى ٦ = ينقل اللاعب مباشرة إلى ذاك الممر ويصوره بس (أسرع)."""
+رقم من ٠ إلى ٦ = ينقل اللاعب مباشرة إلى ذاك الممر ويصوره بس (أسرع).
+slow = نت موبايل مقطوع: القاعة ما توصل، فلازم ستارة مو سواد، وترتفع من يرجع النت."""
 import os,re,sys,math
 HERE=os.path.dirname(os.path.abspath(__file__));os.chdir(HERE);os.makedirs('out',exist_ok=True)
 from playwright.sync_api import sync_playwright
 from PIL import Image
 from touch import start,touch,DOOR,CLOSET,PLATE
-ONLY=[int(a) for a in sys.argv[1:]]
+SLOW='slow' in sys.argv; ONLY=[int(a) for a in sys.argv[1:] if a!='slow']
 shots=[];bad=[]
 def check(ok,what):
     print('ok ' if ok else 'BAD',what,flush=True); ok or bad.append(what)
@@ -43,7 +44,13 @@ with sync_playwright() as p:
             view(i,'b',.5,-3,.75); view(i,'c',-.6,-6.2,-.8); view(i,'d',.2,-7,0,-.35); view(i,'e',0,-11,0)
         else:
             view(6,'a',0,1.1); view(6,'b',0,-1.0); until('world.shared.cinema.state.swing===1',20000); S('6c'); view(6,'d',0,-2.6,0,.1); g.wait_for_timeout(6500); view(6,'e',.6,-7,0,.2); view(6,'f',0,-12,math.pi,.12)
-    if ONLY:
+    if SLOW:
+        held=[]; g.route(re.compile(r'cinema/6\.json'),lambda r:held.append(r))   # تعلگ لحد ما نطلقها
+        for i in range(6): jump(*out(i,0,0),halls[i][2]); until(f"world.shared.cinema.state.at==={i}&&world.shared.cinema.state.states[{i}]==='ready'"); g.wait_for_timeout(500)
+        jump(*out(5,0,-8),halls[5][2]); g.wait_for_timeout(1500); S('slow-shut'); check(st()['drape']==0 and st()['states'][6]!='ready','الستارة تسد مكان القاعة'); check(bool(held),'القاعة معلگة فعلاً')
+        g.keyboard.down('KeyW'); g.wait_for_timeout(5000); g.keyboard.up('KeyW'); check(st()['at']==5,'ما يعبر الستارة'); S('slow-near')
+        g.unroute(re.compile(r'cinema/6\.json')); [r.continue_() for r in held]; until('world.shared.cinema.state.drape>0&&world.shared.cinema.state.drape<1'); S('slow-rise'); until('world.shared.cinema.state.drape===1'); jump(*out(5,0,-8),halls[5][2]); g.wait_for_timeout(800); S('slow-open')
+    elif ONLY:
         for i in range(max(ONLY)+1): jump(*out(i,0,0),halls[i][2]); ready(i); i in ONLY and film(i)
     else:                                      # مشي حقيقي: كل ممر من أوله إلى مربع الي بعده
         d=c.new_cdp_session(g); g.keyboard.down('KeyW')
@@ -62,7 +69,7 @@ with sync_playwright() as p:
         jump(1.65,-2.2,math.pi); until('world.shared.elevator.state.doors===1'); S('back'); g.keyboard.down('KeyW'); until('world.shared.elevator.state.z>.8',20000); g.keyboard.up('KeyW')
         until('world.shared.elevator.state.riding'); until('!world.shared.elevator.state.travel&&world.shared.elevator.state.doors===1',120000); g.wait_for_timeout(400); S('room'); check(st()['at']==-1 and not g.evaluate('world.shared.age||world.shared.film.active'),'رجع للغرفة وكاميرا ٢٠٠٨')
     b.close()
-name='cinema' if not ONLY else 'cinema-'+''.join(map(str,ONLY))
+name='cinema-slow' if SLOW else 'cinema' if not ONLY else 'cinema-'+''.join(map(str,ONLY))
 o=Image.new('RGB',(min(6,len(shots))*330,-(-len(shots)//6)*645))
 for n,q in enumerate(shots): o.paste(Image.open(f'out/cinema-{q}.png').convert('RGB').resize((328,640)),(n%6*330,n//6*645))
 o.save(f'out/{name}.png'); print(shots); print('FAILED' if bad else 'PASSED',bad); sys.exit(bool(bad))

@@ -1,4 +1,11 @@
 /* تحميل الملفات من مجلد assets، مهما چان مكان الصفحة */
+// ينزّل الملف للمحفوظ بس، بلا ما يفتحه: التحميل الحقيقي بعده يصير فوري، والذاكرة ما تنحجز
+export async function stash(name) {
+  const response = await fetch(new URL(`../assets/${name}`, import.meta.url), { priority: 'low' });
+  if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  const reader = response.body.getReader();
+  while (!(await reader.read()).done);
+}
 export async function fetchAsset(name) {
   const response = await fetch(new URL(`../assets/${name}`, import.meta.url));
   if (!response.ok) throw new Error(`${name}: ${response.status}`);
